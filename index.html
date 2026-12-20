@@ -342,9 +342,9 @@
       'use strict';
 
       const STORE_KEY = 'tanji_pwa_state_v1';
-      const APP_VERSION = 'v4.2';
-      const APP_UPDATED_AT = '2026-12-21 04:04';
-      const CACHE_VERSION = 'tanji-pwa-v4.2';
+      const APP_VERSION = 'v4.3';
+      const APP_UPDATED_AT = '2026-12-21 04:22';
+      const CACHE_VERSION = 'tanji-pwa-v4.3';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -429,6 +429,10 @@
         if (typeof state.settings.geminiApiKey !== 'string') state.settings.geminiApiKey = '';
         if (!state.accountOrder) state.accountOrder = { cash: [], banks: [], epay: [], cards: [], deposits: [] };
         if (!state.lastDeleted) state.lastDeleted = null;
+        if (state.lastDeleted && state.lastDeleted.deletedAt) {
+          const ageMs = Date.now() - Number(state.lastDeleted.deletedAt);
+          if (ageMs > 7 * 86400000) state.lastDeleted = null;
+        }
         if (!Array.isArray(state.recurringItems)) state.recurringItems = [];
         if (!Array.isArray(state.categories)) state.categories = [];
         state.transactions.forEach(t => {
@@ -1986,7 +1990,14 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           <!-- 備份、復原與 PWA -->
           <div class="card p-4 space-y-2.5">
             <h2 class="text-sm font-bold">備份與 PWA 部署</h2>
-            ${state.lastDeleted ? `<button type="button" id="btn-restore-deleted" class="w-full rounded-xl text-xs font-semibold bg-warn-soft">復原上次刪除：${esc(state.lastDeleted.label || '')}</button>` : ''}
+            ${state.lastDeleted ? `
+              <div class="flex items-stretch gap-2">
+                <button type="button" id="btn-restore-deleted" class="flex-1 rounded-xl text-xs font-semibold bg-warn-soft px-3 py-2 text-left leading-snug">
+                  復原上次刪除：${esc(state.lastDeleted.label || '')}
+                  <span class="block text-[10px] opacity-75 font-normal mt-0.5">保留 7 天後自動清除</span>
+                </button>
+                <button type="button" id="btn-clear-deleted" class="px-3.5 rounded-xl text-xs font-semibold bg-danger-soft shrink-0">清除</button>
+              </div>` : ''}
             <button type="button" id="btn-pwa-install" class="hidden w-full rounded-xl text-sm font-semibold btn-accent">安裝「記帳」到主畫面</button>
             <div class="grid grid-cols-2 gap-2">
               <button type="button" id="btn-export-csv" class="rounded-xl text-xs font-medium card-alt">匯出 CSV</button>
@@ -2558,7 +2569,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           const idx = state.transactions.findIndex(x => x.id === id);
           if (idx !== -1) {
             const [removed] = state.transactions.splice(idx, 1);
-            state.lastDeleted = { kind: 'transaction', label: `草稿「${removed.title}」`, row: removed };
+            state.lastDeleted = { kind: 'transaction', label: `草稿「${removed.title}」`, row: removed, deletedAt: Date.now() };
             saveState(); toast('已忽略草稿'); renderAll();
           }
           return;
@@ -2653,7 +2664,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             if (idx !== -1) {
               const [old] = state.transactions.splice(idx, 1);
               applyTxEffects(old, -1);
-              state.lastDeleted = { kind: 'transaction', label: `「${old.title}」${fmt(old.amount)}`, row: old };
+              state.lastDeleted = { kind: 'transaction', label: `「${old.title}」${fmt(old.amount)}`, row: old, deletedAt: Date.now() };
               saveState();
               document.getElementById('tx-modal').classList.add('hidden');
               renderAll();
@@ -2734,16 +2745,16 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           const id = +rawId;
           if (kind === 'cash') {
             const idx = state.cashAccounts.findIndex(x => x.id === id);
-            if (idx !== -1) { const [r] = state.cashAccounts.splice(idx, 1); state.lastDeleted = { kind: 'cash', label: r.name, row: r }; }
+            if (idx !== -1) { const [r] = state.cashAccounts.splice(idx, 1); state.lastDeleted = { kind: 'cash', label: r.name, row: r, deletedAt: Date.now() }; }
           } else if (kind === 'epay') {
             const idx = state.epayAccounts.findIndex(x => x.id === id);
-            if (idx !== -1) { const [r] = state.epayAccounts.splice(idx, 1); state.lastDeleted = { kind: 'epay', label: r.name, row: r }; }
+            if (idx !== -1) { const [r] = state.epayAccounts.splice(idx, 1); state.lastDeleted = { kind: 'epay', label: r.name, row: r, deletedAt: Date.now() }; }
           } else if (kind === 'dep') {
             const idx = state.depositAccounts.findIndex(x => x.id === id);
-            if (idx !== -1) { const [r] = state.depositAccounts.splice(idx, 1); state.lastDeleted = { kind: 'deposit', label: r.name, row: r }; }
+            if (idx !== -1) { const [r] = state.depositAccounts.splice(idx, 1); state.lastDeleted = { kind: 'deposit', label: r.name, row: r, deletedAt: Date.now() }; }
           } else if (kind === 'card') {
             const idx = state.cards.findIndex(x => x.id === id);
-            if (idx !== -1) { const [r] = state.cards.splice(idx, 1); state.lastDeleted = { kind: 'card', label: r.name, row: r }; }
+            if (idx !== -1) { const [r] = state.cards.splice(idx, 1); state.lastDeleted = { kind: 'card', label: r.name, row: r, deletedAt: Date.now() }; }
           } else if (kind === 'bank') {
             const idx = state.banks.findIndex(x => x.id === id);
             if (idx !== -1) {
@@ -2752,7 +2763,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               const cards = state.cards.filter(c => c.bank_id === id);
               state.depositAccounts = state.depositAccounts.filter(d => d.bank_id !== id);
               state.cards = state.cards.filter(c => c.bank_id !== id);
-              state.lastDeleted = { kind: 'bank', label: bank.name, bank, deps, cards };
+              state.lastDeleted = { kind: 'bank', label: bank.name, bank, deps, cards, deletedAt: Date.now() };
             }
           }
           ui.pendingRemove = null;
@@ -2760,6 +2771,13 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         }
 
         // Restore last deleted
+        if (t.closest('#btn-clear-deleted')) {
+          state.lastDeleted = null;
+          saveState();
+          renderSettings();
+          toast('已清除復原紀錄');
+          return;
+        }
         if (t.closest('#btn-restore-deleted') && state.lastDeleted) {
           const ld = state.lastDeleted;
           if (ld.kind === 'transaction') { state.transactions.unshift(ld.row); applyTxEffects(ld.row, 1); }
