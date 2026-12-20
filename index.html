@@ -342,9 +342,9 @@
       'use strict';
 
       const STORE_KEY = 'tanji_pwa_state_v1';
-      const APP_VERSION = 'v4.1';
-      const APP_UPDATED_AT = '2026-12-21 03:48';
-      const CACHE_VERSION = 'tanji-pwa-v4.1';
+      const APP_VERSION = 'v4.2';
+      const APP_UPDATED_AT = '2026-12-21 04:04';
+      const CACHE_VERSION = 'tanji-pwa-v4.2';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -1240,19 +1240,50 @@
 
       // --- Duplicate Detection & AI Statement Parsing ---
       function findDuplicate(item) {
-        const amt = Number(item.amount) || 0;
+        const amt = Math.round(Number(item.amount) || 0);
+        if (amt <= 0) return null;
         const tol = Math.max(10, Math.round(amt * 0.01));
         const d0 = new Date((item.date || todayStr) + 'T00:00:00').getTime();
-        const norm = (s) => String(s || '').toLowerCase().replace(/[\s\-_/*]/g, '');
+        const norm = (str) => String(str || '').toLowerCase().replace(/[\s\-_/*（）()]/g, '');
         const n1 = norm(item.title || item.merchant);
-        return state.transactions.find(t => {
-          if (t.status !== 'confirmed') return false;
+
+        let best = null;
+        let bestScore = 0;
+
+        for (const t of state.transactions) {
+          if (t.status !== 'confirmed') continue;
+          if (t.type !== 'expense') continue;
+          const tAmt = Math.round(Number(t.amount) || 0);
           const d1 = new Date((t.date || todayStr) + 'T00:00:00').getTime();
-          if (Math.abs(d1 - d0) > 3 * 86400000) return false;
-          if (Math.abs((Number(t.amount) || 0) - amt) > tol) return false;
+          const dayDiff = Math.round(Math.abs(d1 - d0) / 86400000);
+          const sameAmt = tAmt === amt;
+          const nearAmt = Math.abs(tAmt - amt) <= tol;
           const n2 = norm(t.title || t.merchant);
-          return !n1 || !n2 || n1 === n2 || n1.includes(n2) || n2.includes(n1);
-        });
+          const nameMatch = Boolean(n1 && n2 && (n1 === n2 || n1.includes(n2) || n2.includes(n1)));
+          const sameCard = Boolean(item.card_id && t.card_id && item.card_id === t.card_id);
+
+          let score = 0;
+          let reason = '';
+          if (sameAmt && dayDiff === 0) {
+            score = 100;
+            reason = nameMatch ? '同日・同額・同名' : '同日同額';
+          } else if (sameAmt && dayDiff <= 3) {
+            score = sameCard ? 90 : 80;
+            reason = `同額（相差 ${dayDiff} 天）`;
+          } else if (sameAmt && sameCard && dayDiff <= 7) {
+            score = 70;
+            reason = `同卡同額（相差 ${dayDiff} 天）`;
+          } else if (nearAmt && dayDiff <= 3 && nameMatch) {
+            score = 60;
+            reason = '名稱與金額相近';
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
+            best = { ...t, _dupReason: reason };
+          }
+        }
+        return best;
       }
 
       function guessCategory(title) {
@@ -1309,7 +1340,7 @@
           const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(it.date || '') ? it.date : todayStr;
           const cleanTitle = String(it.title || it.merchant || '帳單消費').trim();
           const cleanAmt = Math.max(1, Math.round(Number(it.amount) || 0));
-          const dup = findDuplicate({ date: cleanDate, title: cleanTitle, amount: cleanAmt });
+          const dup = findDuplicate({ date: cleanDate, title: cleanTitle, amount: cleanAmt, card_id: cid });
           const batchDup = !dup && seen.find(prev => {
             if (Math.abs(prev.amount - cleanAmt) > Math.max(10, Math.round(cleanAmt * 0.01))) return false;
             const d0 = new Date(cleanDate + 'T00:00:00').getTime();
@@ -1330,7 +1361,7 @@
             amount: cleanAmt,
             category: it.category || guessCategory(cleanTitle),
             card_id: cid,
-            duplicate: hit ? { title: hit.title, amount: hit.amount, date: hit.date, source: dup ? '既有紀錄' : '同批帳單' } : null
+            duplicate: hit ? { title: hit.title, amount: hit.amount, date: hit.date, source: dup ? (dup._dupReason || '既有紀錄') : '同批帳單' } : null
           };
         }).filter(it => it.amount > 0);
       }
@@ -1371,7 +1402,7 @@
         renderAdd();
         try {
           const catNames = state.categories.filter(c => !c.parent_id && c.active).map(c => c.name).join('、');
-          const prompt = `請從提供的台灣信用卡帳單或收據內容中，逐筆萃取出所有「消費交易明細」（忽略本期應繳總額、最低應繳、信用額度、小計、合計）。
+          const prompt = `請從提供的台灣信用卡帳單或收據內容中，「逐行、一筆不漏地」萃取出所有正向的消費交易明細（即使是小額如 93 元也要列出；忽略負數繳款/退款、本期應繳總額、最低應繳、信用額度、新增消費小計、合計）。每筆的 date 請優先使用「消費日」（第一欄日期），並注意上方的卡號末四碼標題。
 請只回傳合法的 JSON 陣列（不要包含 markdown 標記或其他文字），每個物件包含欄位：
 - date: "YYYY-MM-DD"（民國年請加 1911）
 - title: 消費名稱或商家（字串）
@@ -2891,6 +2922,9 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             if (key === 'amount') it.amount = Math.max(0, Number(t.value) || 0);
             else if (key === 'card_id') it.card_id = t.value ? +t.value : null;
             else it[key] = t.value;
+            const dup = findDuplicate({ date: it.date, title: it.title, amount: it.amount, card_id: it.card_id });
+            it.duplicate = dup ? { title: dup.title, amount: dup.amount, date: dup.date, source: dup._dupReason || '既有紀錄' } : null;
+            renderAdd();
           }
         }
         else if (t.id === 'inp-import-json') {
