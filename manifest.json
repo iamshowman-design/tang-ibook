@@ -1,0 +1,20 @@
+{
+  "name": "記帳 — 個人資產與帳務",
+  "short_name": "記帳",
+  "description": "簡約快速的個人記帳 PWA，支援收支統計、信用卡繳費與分期、拆分多分類、AI 帳單讀取與離線使用。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#edf2f0",
+  "theme_color": "#0c3b34",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

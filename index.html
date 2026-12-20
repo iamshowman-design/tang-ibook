@@ -1,0 +1,2809 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>記帳 — 個人資產與帳務 PWA</title>
+  <meta name="description" content="簡約快速的個人記帳 PWA，整合帳戶餘額、信用卡繳費與分期、拆分多分類、趨勢圖表、帳單辨識與離線備份。" />
+  <meta name="theme-color" content="#edf2f0" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0d1512" media="(prefers-color-scheme: dark)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="記帳" />
+  <link rel="manifest" href="./manifest.json" />
+  <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230c3b34'/%3E%3Crect x='24' y='34' width='80' height='62' rx='14' fill='%232f8f74' stroke='%23ffffff' stroke-width='5'/%3E%3Cpath d='M28 46l56-16a8 8 0 0 1 10 8v6H28z' fill='%23177245' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3Crect x='74' y='56' width='32' height='20' rx='8' fill='%230c3b34' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='85' cy='66' r='3.5' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230c3b34'/%3E%3Crect x='24' y='34' width='80' height='62' rx='14' fill='%232f8f74' stroke='%23ffffff' stroke-width='5'/%3E%3Cpath d='M28 46l56-16a8 8 0 0 1 10 8v6H28z' fill='%23177245' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3Crect x='74' y='56' width='32' height='20' rx='8' fill='%230c3b34' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='85' cy='66' r='3.5' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #edf2f0;
+      --surface: #ffffff;
+      --surface-alt: #e3ece8;
+      --text: #17251f;
+      --dim: #5d6f67;
+      --border: #d3ded9;
+      --accent: #0c3b34;
+      --accent-soft: #dcebe4;
+      --on-accent: #ffffff;
+      --warn: #b45309;
+      --warn-soft: #f7e8d5;
+      --danger: #b3261e;
+      --danger-soft: #f9e2e0;
+      --good: #177245;
+      --good-soft: #dcf0e3;
+      --radius: 14px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0d1512;
+        --surface: #16211c;
+        --surface-alt: #1e2d26;
+        --text: #e8f0ec;
+        --dim: #9db3a8;
+        --border: #2a3b33;
+        --accent: #2f8f74;
+        --accent-soft: #1c352c;
+        --on-accent: #ffffff;
+        --warn: #e5a04c;
+        --warn-soft: #3a2c17;
+        --danger: #f0857d;
+        --danger-soft: #3d201d;
+        --good: #5cc98d;
+        --good-soft: #173325;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0d1512;
+      --surface: #16211c;
+      --surface-alt: #1e2d26;
+      --text: #e8f0ec;
+      --dim: #9db3a8;
+      --border: #2a3b33;
+      --accent: #2f8f74;
+      --accent-soft: #1c352c;
+      --on-accent: #ffffff;
+      --warn: #e5a04c;
+      --warn-soft: #3a2c17;
+      --danger: #f0857d;
+      --danger-soft: #3d201d;
+      --good: #5cc98d;
+      --good-soft: #173325;
+    }
+    :root[data-theme="light"] {
+      --bg: #edf2f0;
+      --surface: #ffffff;
+      --surface-alt: #e3ece8;
+      --text: #17251f;
+      --dim: #5d6f67;
+      --border: #d3ded9;
+      --accent: #0c3b34;
+      --accent-soft: #dcebe4;
+      --on-accent: #ffffff;
+      --warn: #b45309;
+      --warn-soft: #f7e8d5;
+      --danger: #b3261e;
+      --danger-soft: #f9e2e0;
+      --good: #177245;
+      --good-soft: #dcf0e3;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+      background-color: var(--bg);
+      color: var(--text);
+    }
+    body {
+      font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Inter", system-ui, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+      min-height: 100dvh;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .card-alt {
+      background-color: var(--surface-alt);
+      border-radius: 10px;
+    }
+    .btn-accent {
+      background-color: var(--accent);
+      color: var(--on-accent);
+    }
+    .btn-accent-soft {
+      background-color: var(--accent-soft);
+      color: var(--accent);
+    }
+    .text-dim { color: var(--dim); }
+    .text-good { color: var(--good); }
+    .text-danger { color: var(--danger); }
+    .text-warn { color: var(--warn); }
+    .bg-good-soft { background-color: var(--good-soft); color: var(--good); }
+    .bg-danger-soft { background-color: var(--danger-soft); color: var(--danger); }
+    .bg-warn-soft { background-color: var(--warn-soft); color: var(--warn); }
+    .border-theme { border-color: var(--border); }
+
+    button:not([role="switch"]), [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+      min-height: 2.75rem;
+    }
+    button, [role="button"], select, summary, input, textarea, label, a {
+      touch-action: manipulation;
+    }
+    input, select, textarea {
+      font-size: 16px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    label { min-width: 0; }
+    .field {
+      background-color: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.5rem 0.75rem;
+      width: 100%;
+      outline: none;
+    }
+    .field:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .px-safe-or-4 {
+      padding-left: max(1rem, env(safe-area-inset-left));
+      padding-right: max(1rem, env(safe-area-inset-right));
+    }
+    .pb-safe {
+      padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+    }
+    .pb-safe-or-5 {
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+    }
+    .sheet-modal {
+      max-height: 92dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    .cal-cell {
+      min-height: 3.1rem;
+      border-radius: 10px;
+      transition: background-color 0.12s;
+    }
+    .cal-cell.active {
+      background-color: var(--accent);
+      color: var(--on-accent);
+    }
+    .dot-row { display: flex; gap: 3px; justify-content: center; margin-top: 2px; }
+    .cal-dot { width: 5px; height: 5px; border-radius: 9999px; }
+    @media (hover: none) {
+      button:not(:disabled):active, [role="button"]:active { opacity: 0.78; }
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9999px; }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <!-- PIN Lock Overlay -->
+  <div id="pin-overlay" class="hidden fixed inset-0 z-[100] flex flex-col items-center justify-center p-6" style="background: var(--bg);">
+    <div class="w-full max-w-xs flex flex-col items-center gap-6">
+      <div class="w-14 h-14 rounded-2xl flex items-center justify-center" style="background: var(--accent); color: var(--on-accent);">
+        <i data-lucide="wallet" class="w-7 h-7"></i>
+      </div>
+      <div class="text-center">
+        <h2 class="text-lg font-bold">輸入 4 位數 PIN 碼</h2>
+        <p id="pin-error" class="text-xs text-danger min-h-[1rem] mt-1"></p>
+      </div>
+      <div id="pin-dots" class="flex items-center gap-4">
+        <span class="w-3.5 h-3.5 rounded-full border-2 border-theme"></span>
+        <span class="w-3.5 h-3.5 rounded-full border-2 border-theme"></span>
+        <span class="w-3.5 h-3.5 rounded-full border-2 border-theme"></span>
+        <span class="w-3.5 h-3.5 rounded-full border-2 border-theme"></span>
+      </div>
+      <div id="pin-pad" class="grid grid-cols-3 gap-3 w-full">
+        <button type="button" data-pin="1" class="card text-xl font-semibold h-14 rounded-2xl">1</button>
+        <button type="button" data-pin="2" class="card text-xl font-semibold h-14 rounded-2xl">2</button>
+        <button type="button" data-pin="3" class="card text-xl font-semibold h-14 rounded-2xl">3</button>
+        <button type="button" data-pin="4" class="card text-xl font-semibold h-14 rounded-2xl">4</button>
+        <button type="button" data-pin="5" class="card text-xl font-semibold h-14 rounded-2xl">5</button>
+        <button type="button" data-pin="6" class="card text-xl font-semibold h-14 rounded-2xl">6</button>
+        <button type="button" data-pin="7" class="card text-xl font-semibold h-14 rounded-2xl">7</button>
+        <button type="button" data-pin="8" class="card text-xl font-semibold h-14 rounded-2xl">8</button>
+        <button type="button" data-pin="9" class="card text-xl font-semibold h-14 rounded-2xl">9</button>
+        <button type="button" data-pin="clear" class="card-alt text-xs font-medium h-14 rounded-2xl">清除</button>
+        <button type="button" data-pin="0" class="card text-xl font-semibold h-14 rounded-2xl">0</button>
+        <button type="button" data-pin="back" class="card-alt text-sm font-medium h-14 rounded-2xl flex items-center justify-center" aria-label="退格">
+          <i data-lucide="delete" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header (minimal, NO top-right add button per DATA-PLAN) -->
+  <header class="sticky top-0 z-30 border-b border-theme backdrop-blur-md" style="background: color-mix(in srgb, var(--surface) 88%, transparent);">
+    <div class="max-w-3xl mx-auto px-safe-or-4 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style="background: var(--accent); color: var(--on-accent);">
+          <i data-lucide="wallet" class="w-4 h-4"></i>
+        </div>
+        <h1 class="text-base font-bold tracking-tight truncate">記帳</h1>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="btn-toggle-hide" class="w-11 h-11 rounded-xl flex items-center justify-center text-dim hover:opacity-80" title="隱藏/顯示金額" aria-label="隱藏或顯示金額">
+          <i data-lucide="eye" class="w-4 h-4" id="icon-eye"></i>
+        </button>
+        <button type="button" id="btn-theme-quick" class="w-11 h-11 rounded-xl flex items-center justify-center text-dim hover:opacity-80" title="切換主題" aria-label="切換主題">
+          <i data-lucide="sun-moon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-safe-or-4 py-4 pb-24 space-y-4">
+    <!-- TAB: OVERVIEW -->
+    <section id="view-overview" class="space-y-4"></section>
+    <!-- TAB: ACCOUNTS -->
+    <section id="view-accounts" class="hidden space-y-4"></section>
+    <!-- TAB: ADD -->
+    <section id="view-add" class="hidden space-y-4"></section>
+    <!-- TAB: MONTHLY -->
+    <section id="view-monthly" class="hidden space-y-4"></section>
+    <!-- TAB: SETTINGS -->
+    <section id="view-settings" class="hidden space-y-4"></section>
+  </main>
+
+  <!-- Bottom Tab Bar (5 tabs) -->
+  <nav class="fixed bottom-0 left-0 right-0 z-30 border-t border-theme backdrop-blur-md pb-safe" style="background: color-mix(in srgb, var(--surface) 92%, transparent);" aria-label="主導覽">
+    <div class="max-w-3xl mx-auto grid grid-cols-5 px-safe-or-4" id="bottom-nav">
+      <button type="button" data-tab="overview" class="tab-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium">
+        <i data-lucide="layout-dashboard" class="w-5 h-5"></i><span>總覽</span>
+      </button>
+      <button type="button" data-tab="accounts" class="tab-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium">
+        <i data-lucide="landmark" class="w-5 h-5"></i><span>帳戶</span>
+      </button>
+      <button type="button" data-tab="add" class="tab-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium relative">
+        <i data-lucide="plus-circle" class="w-5 h-5"></i><span>新增</span>
+        <span id="draft-badge" class="hidden absolute top-1.5 right-[22%] min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center" style="background: var(--warn); color: #fff;">0</span>
+      </button>
+      <button type="button" data-tab="monthly" class="tab-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium">
+        <i data-lucide="bar-chart-3" class="w-5 h-5"></i><span>收支</span>
+      </button>
+      <button type="button" data-tab="settings" class="tab-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium">
+        <i data-lucide="settings" class="w-5 h-5"></i><span>設定</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Add / Edit Transaction Modal (Fixed Header, Scrollable Fields, Fixed Footer) -->
+  <div id="tx-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true">
+    <div class="card w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl sheet-modal overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-theme shrink-0">
+        <h3 id="tx-modal-title" class="text-base font-bold">新增紀錄</h3>
+        <button type="button" id="btn-close-tx-modal" class="w-11 h-11 rounded-xl flex items-center justify-center text-dim" aria-label="關閉">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="tx-modal-body" class="flex-1 overflow-y-auto px-4 py-4 space-y-3.5"></div>
+      <div id="tx-modal-footer" class="border-t border-theme px-4 pt-3 pb-safe-or-5 shrink-0 space-y-2" style="background: var(--surface);">
+        <p id="tx-form-error" class="hidden text-xs text-danger"></p>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-delete-tx" class="hidden px-4 rounded-xl text-sm font-semibold bg-danger-soft">刪除</button>
+          <button type="button" id="btn-save-tx" class="flex-1 rounded-xl text-sm font-semibold btn-accent">儲存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pay Card Modal (繳卡費 — NO note field per DATA-PLAN) -->
+  <div id="pay-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true">
+    <div class="card w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl sheet-modal overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-theme shrink-0">
+        <h3 id="pay-modal-title" class="text-base font-bold">繳卡費</h3>
+        <button type="button" id="btn-close-pay-modal" class="w-11 h-11 rounded-xl flex items-center justify-center text-dim" aria-label="關閉">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="pay-modal-body" class="flex-1 overflow-y-auto px-4 py-4 space-y-3.5"></div>
+      <div class="border-t border-theme px-4 pt-3 pb-safe-or-5 shrink-0 space-y-2" style="background: var(--surface);">
+        <p id="pay-form-error" class="hidden text-xs text-danger"></p>
+        <button type="button" id="btn-submit-pay" class="w-full rounded-xl text-sm font-semibold btn-accent">確認繳款</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+    <div class="card w-full max-w-xs p-5 space-y-4">
+      <h3 id="confirm-title" class="text-base font-bold">確認操作</h3>
+      <p id="confirm-msg" class="text-xs text-dim leading-relaxed"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="btn-confirm-cancel" class="px-4 rounded-xl text-xs font-medium card-alt">取消</button>
+        <button type="button" id="btn-confirm-ok" class="px-4 rounded-xl text-xs font-semibold text-white" style="background: var(--danger);">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full text-xs font-medium shadow-lg" style="background: var(--accent); color: var(--on-accent);"></div>
+
+  <script id="seed-data" type="application/json">{"banks":[],"depositAccounts":[],"cashAccounts":[{"id":1,"name":"現金","kind":"","balance":0,"note":"","updated_at":0}],"epayAccounts":[],"cards":[],"categories":[{"id":1,"name":"飲食","parent_id":null,"sort_order":0,"active":1},{"id":2,"name":"交通","parent_id":null,"sort_order":1,"active":1},{"id":3,"name":"購物","parent_id":null,"sort_order":2,"active":1},{"id":4,"name":"居家","parent_id":null,"sort_order":3,"active":1},{"id":5,"name":"娛樂","parent_id":null,"sort_order":4,"active":1},{"id":6,"name":"醫療","parent_id":null,"sort_order":5,"active":1},{"id":7,"name":"保險","parent_id":null,"sort_order":6,"active":1},{"id":8,"name":"薪資","parent_id":null,"sort_order":7,"active":1},{"id":9,"name":"轉帳","parent_id":null,"sort_order":8,"active":1},{"id":10,"name":"其他","parent_id":null,"sort_order":9,"active":1}],"recurringItems":[],"transactions":[],"accountOrder":{"cash":[1],"banks":[],"epay":[],"cards":[],"deposits":[]},"settings":{"budgets":{"monthlyTotal":null,"byCategory":{}},"defaults":{"accountRef":"","category":"飲食","monthStartDay":1},"notifications":{"drafts":true,"due":true,"budget":true,"recurring":true},"appearance":{"theme":"auto","decimals":0,"showUnsetAccounts":true,"hideAmounts":false},"lock":{"enabled":false},"geminiApiKey":""},"lockEnabled":false,"lockHash":""}</script>
+  <script>
+    (function () {
+      'use strict';
+
+      const STORE_KEY = 'tanji_pwa_state_v1';
+      const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
+      const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
+      const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
+      const CHART_COLORS = ['#0c3b34', '#2f8f74', '#d97706', '#2563eb', '#9333ea', '#dc2626', '#0891b2', '#65a30d', '#ea580c', '#64748b'];
+
+      const today = new Date();
+      const todayStr = toDateStr(today);
+
+      let SEED = JSON.parse(document.getElementById('seed-data').textContent);
+      let state = null;
+      let ui = {
+        tab: 'overview',
+        calYear: today.getFullYear(),
+        calMonth: today.getMonth(),
+        selectedDate: todayStr,
+        overviewExpand: null, // 'income' | 'expense' | null
+        monthlyYear: today.getFullYear(),
+        monthlyMonth: today.getMonth(),
+        expTrendMode: 'monthly', // 'daily' | 'monthly'
+        incTrendMode: 'monthly',
+        txSearch: '',
+        txFilterType: 'all',
+        expandedCash: false,
+        expandedBanks: false,
+        expandedBankIds: {},
+        expandedEpay: false,
+        expandedCats: false,
+        expandedRecurring: false,
+        accountDetail: null, // { kind: 'cash'|'epay'|'deposit'|'card'|'bankCards', id }
+        accPeriod: 'thisMonth', // 'thisMonth'|'lastMonth'|'last3Months'|'year'|'custom'
+        accCustomStart: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`,
+        accCustomEnd: todayStr,
+        aiPreview: [], // [{ uid, checked, date, title, amount, category, card_id, duplicate }]
+        aiImageDataUrl: '',
+        aiImageBase64: '',
+        aiImageMime: 'image/jpeg',
+        aiLoading: false,
+        aiError: '',
+        showAiKeyConfig: false,
+        expandedAddAccount: false,
+        addAccountKind: '',
+        addAccountBankId: '',
+        editingTx: null, // working copy in modal
+        payCtx: null,    // working copy in pay modal
+        confirmAction: null,
+        pendingRemove: null, // inline two-step remove key
+        locked: false,
+        pinInput: '',
+      };
+
+      let charts = { expTrend: null, incTrend: null, catPie: null };
+      let deferredInstallPrompt = null;
+
+      // --- Storage ---
+      function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+      function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+      function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+      function loadState() {
+        const raw = safeGet(STORE_KEY);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.transactions)) {
+              state = parsed;
+              ensureDefaults();
+              return;
+            }
+          } catch (e) {}
+        }
+        state = clone(SEED);
+        ensureDefaults();
+        saveState();
+      }
+
+      function ensureDefaults() {
+        if (!state.settings) state.settings = {};
+        if (!state.settings.appearance) state.settings.appearance = { theme: 'auto', decimals: 0, showUnsetAccounts: true, hideAmounts: false };
+        if (!state.settings.budgets) state.settings.budgets = { monthlyTotal: null, byCategory: {} };
+        if (!state.settings.lock) state.settings.lock = { enabled: false };
+        if (typeof state.settings.geminiApiKey !== 'string') state.settings.geminiApiKey = '';
+        if (!state.accountOrder) state.accountOrder = { cash: [], banks: [], epay: [], cards: [], deposits: [] };
+        if (!state.lastDeleted) state.lastDeleted = null;
+        if (!Array.isArray(state.recurringItems)) state.recurringItems = [];
+        if (!Array.isArray(state.categories)) state.categories = [];
+        state.transactions.forEach(t => {
+          if (!Array.isArray(t.splits)) t.splits = [];
+          if (!Array.isArray(t.installment_billed)) t.installment_billed = [];
+          if (typeof t.fee !== 'number') t.fee = 0;
+          if (!t.installment_months || t.installment_months < 1) t.installment_months = 1;
+        });
+      }
+
+      function saveState() {
+        safeSet(STORE_KEY, JSON.stringify(state));
+      }
+
+      function nextId(arr) {
+        return arr.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1;
+      }
+
+      // --- Formatting ---
+      function toDateStr(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+      function fmt(n, forceSign = false) {
+        if (state.settings.appearance.hideAmounts) return '••••';
+        const val = Number(n) || 0;
+        const abs = Math.round(Math.abs(val)).toLocaleString('zh-TW');
+        if (val < 0) return `-NT$${abs}`;
+        if (forceSign && val > 0) return `+NT$${abs}`;
+        return `NT$${abs}`;
+      }
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => el.classList.add('hidden'), 2300);
+      }
+
+      function applyTheme() {
+        const theme = state.settings.appearance.theme || 'auto';
+        if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+        else document.documentElement.setAttribute('data-theme', theme);
+      }
+
+      function sortByOrder(list, orderArr) {
+        const idx = {};
+        (orderArr || []).forEach((id, i) => { idx[id] = i; });
+        return [...list].sort((a, b) => {
+          const ia = idx[a.id] ?? 9999;
+          const ib = idx[b.id] ?? 9999;
+          return ia - ib || a.id - b.id;
+        });
+      }
+
+      function moveOrder(groupKey, id, dir) {
+        let arr = [];
+        if (groupKey === 'cash') arr = sortByOrder(state.cashAccounts, state.accountOrder.cash).map(x => x.id);
+        else if (groupKey === 'banks') arr = sortByOrder(state.banks, state.accountOrder.banks).map(x => x.id);
+        else if (groupKey === 'epay') arr = sortByOrder(state.epayAccounts, state.accountOrder.epay).map(x => x.id);
+        else if (groupKey === 'deposits') arr = sortByOrder(state.depositAccounts, state.accountOrder.deposits).map(x => x.id);
+        else if (groupKey === 'cards') arr = sortByOrder(state.cards, state.accountOrder.cards).map(x => x.id);
+        const i = arr.indexOf(id);
+        if (i === -1) return;
+        const j = i + dir;
+        if (j < 0 || j >= arr.length) return;
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+        state.accountOrder[groupKey] = arr;
+        saveState();
+        renderAll();
+      }
+
+      // --- Installment Helpers ---
+      function installmentParts(tx) {
+        const n = Math.max(1, Number(tx.installment_months) || 1);
+        const total = Number(tx.amount) || 0;
+        if (n <= 1) return [{ period: 1, amount: total, billed: tx.billing_status === 'billed', postingDate: tx.posting_date || '' }];
+        const billed = Array.isArray(tx.installment_billed) ? tx.installment_billed : [];
+        const billedMap = {};
+        billed.forEach(b => { billedMap[Number(b.period)] = b; });
+        if (billed.length === 0 && tx.billing_status === 'billed') {
+          billedMap[1] = { period: 1, amount: Math.floor(total / n) + (total % n), postingDate: tx.posting_date || '' };
+        }
+        let billedSum = 0;
+        const unbilledPeriods = [];
+        for (let p = 1; p <= n; p++) {
+          if (billedMap[p]) billedSum += Number(billedMap[p].amount) || 0;
+          else unbilledPeriods.push(p);
+        }
+        const rem = Math.max(0, total - billedSum);
+        const base = unbilledPeriods.length ? Math.floor(rem / unbilledPeriods.length) : 0;
+        const extra = unbilledPeriods.length ? rem % unbilledPeriods.length : 0;
+        const out = [];
+        let uIdx = 0;
+        for (let p = 1; p <= n; p++) {
+          if (billedMap[p]) {
+            out.push({ period: p, amount: Number(billedMap[p].amount) || 0, billed: true, postingDate: billedMap[p].postingDate || '' });
+          } else {
+            const amt = base + (uIdx === 0 ? extra : 0);
+            uIdx++;
+            out.push({ period: p, amount: amt, billed: false, postingDate: '' });
+          }
+        }
+        return out;
+      }
+
+      // --- Card Repayments & FIFO Paid Checkmarks ---
+      function isRepaymentRow(t) {
+        if (t.status !== 'confirmed') return false;
+        if (t.type === 'payment') return true;
+        if (t.type === 'transfer') {
+          const text = `${t.note || ''} ${t.title || ''} ${t.category || ''}`;
+          return /繳.*卡|還款|卡費/.test(text);
+        }
+        return false;
+      }
+
+      function computeCardSummaries() {
+        const bankMap = {};
+        state.banks.forEach(b => bankMap[b.id] = b);
+        const cardMap = {};
+        state.cards.forEach(c => cardMap[c.id] = c);
+
+        const byCard = {};
+        state.cards.forEach(c => {
+          byCard[c.id] = { card: c, charges: 0, credits: 0, directRepaid: 0, unpaid: 0, txs: [] };
+        });
+
+        const unallocatedByBank = {};
+        state.banks.forEach(b => unallocatedByBank[b.id] = 0);
+
+        const confirmed = state.transactions.filter(t => t.status === 'confirmed');
+        confirmed.forEach(t => {
+          if (t.method === 'card' && t.card_id && byCard[t.card_id]) {
+            if (t.type === 'expense') {
+              byCard[t.card_id].charges += Number(t.amount) || 0;
+              byCard[t.card_id].txs.push(t);
+            } else if (t.type === 'refund' || t.type === 'cashback') {
+              byCard[t.card_id].credits += Number(t.amount) || 0;
+            } else if (t.type === 'payment') {
+              byCard[t.card_id].directRepaid += Number(t.amount) || 0;
+            }
+          } else if (isRepaymentRow(t)) {
+            const toName = (t.transfer_to_name || '').trim();
+            // match bank by name or deposit account name
+            const matchedBank = state.banks.find(b => b.name === toName) ||
+              state.banks.find(b => toName && toName.startsWith(b.name));
+            if (matchedBank) {
+              unallocatedByBank[matchedBank.id] = (unallocatedByBank[matchedBank.id] || 0) + (Number(t.amount) || 0);
+            }
+          }
+        });
+
+        // FIFO settlement calculation
+        const settlements = {}; // txId -> { status: 'paid'|'partial'|'unpaid', covered, remaining, paidPeriods, billedPeriods, totalPeriods }
+        const byBank = {};
+        state.banks.forEach(b => {
+          const cards = sortByOrder(state.cards.filter(c => c.bank_id === b.id), state.accountOrder.cards);
+          let charges = 0, credits = 0, directRepaid = 0;
+          const allUnits = [];
+
+          cards.forEach(c => {
+            const info = byCard[c.id];
+            charges += info.charges;
+            credits += info.credits;
+            directRepaid += info.directRepaid;
+            // Card-specific pool = credits + directRepaid
+            let cardPool = info.credits + info.directRepaid;
+            // Expand charges into units (billed first, then oldest)
+            const cardUnits = [];
+            info.txs.forEach(t => {
+              const parts = installmentParts(t);
+              parts.forEach(p => {
+                cardUnits.push({ txId: t.id, period: p.period, totalPeriods: parts.length, billed: p.billed, date: t.date, created: t.created_at || 0, amount: p.amount, covered: 0 });
+              });
+            });
+            cardUnits.sort((a, b) => (a.billed === b.billed ? (a.date.localeCompare(b.date) || a.created - b.created || a.period - b.period) : (a.billed ? -1 : 1)));
+            cardUnits.forEach(u => {
+              if (cardPool > 0) {
+                const take = Math.min(cardPool, u.amount - u.covered);
+                u.covered += take;
+                cardPool -= take;
+              }
+              allUnits.push(u);
+            });
+          });
+
+          // Apply bank-level unallocated repayment FIFO oldest-first (billed periods first)
+          let bankPool = unallocatedByBank[b.id] || 0;
+          allUnits.sort((a, b) => (a.billed === b.billed ? (a.date.localeCompare(b.date) || a.created - b.created || a.period - b.period) : (a.billed ? -1 : 1)));
+          allUnits.forEach(u => {
+            if (bankPool > 0 && u.covered < u.amount) {
+              const take = Math.min(bankPool, u.amount - u.covered);
+              u.covered += take;
+              bankPool -= take;
+            }
+          });
+
+          // Aggregate back per transaction
+          const txAgg = {};
+          allUnits.forEach(u => {
+            if (!txAgg[u.txId]) txAgg[u.txId] = { amount: 0, covered: 0, paidPeriods: 0, billedPeriods: 0, totalPeriods: u.totalPeriods };
+            txAgg[u.txId].amount += u.amount;
+            txAgg[u.txId].covered += u.covered;
+            if (u.billed) txAgg[u.txId].billedPeriods++;
+            if (u.covered >= u.amount) txAgg[u.txId].paidPeriods++;
+          });
+          Object.entries(txAgg).forEach(([txId, a]) => {
+            const rem = Math.max(0, a.amount - a.covered);
+            settlements[txId] = {
+              status: rem === 0 ? 'paid' : (a.covered > 0 ? 'partial' : 'unpaid'),
+              covered: a.covered,
+              remaining: rem,
+              paidPeriods: a.paidPeriods,
+              billedPeriods: a.billedPeriods,
+              totalPeriods: a.totalPeriods
+            };
+          });
+
+          const totalRepaid = directRepaid + (unallocatedByBank[b.id] || 0);
+          const unpaid = Math.max(0, charges - credits - totalRepaid);
+          cards.forEach(c => {
+            const info = byCard[c.id];
+            const cardRem = allUnits.filter(u => info.txs.some(t => t.id === u.txId)).reduce((s, u) => s + Math.max(0, u.amount - u.covered), 0);
+            info.unpaid = cardRem;
+          });
+          byBank[b.id] = { bank: b, cards, charges, credits, repaid: totalRepaid, unpaid };
+        });
+
+        const totalUnpaid = Object.values(byBank).reduce((s, x) => s + x.unpaid, 0);
+        return { byCard, byBank, settlements, totalUnpaid };
+      }
+
+      // --- Account Balance Effect Helpers ---
+      function applyAccountDelta(kind, id, delta) {
+        if (!id || !delta) return;
+        let arr = kind === 'deposit' ? state.depositAccounts : (kind === 'cash' ? state.cashAccounts : state.epayAccounts);
+        const acc = arr.find(a => a.id === id);
+        if (acc) acc.balance = (Number(acc.balance) || 0) + delta;
+      }
+
+      function applyTxEffects(tx, mult = 1) {
+        if (!tx || tx.status !== 'confirmed') return;
+        const amt = Number(tx.amount) || 0;
+        const fee = Number(tx.fee) || 0;
+        const srcSign = mult;
+
+        const debitSource = (val) => {
+          if (tx.cash_account_id) applyAccountDelta('cash', tx.cash_account_id, -val * srcSign);
+          else if (tx.epay_account_id) applyAccountDelta('epay', tx.epay_account_id, -val * srcSign);
+          else if (tx.deposit_account_id) applyAccountDelta('deposit', tx.deposit_account_id, -val * srcSign);
+        };
+        const creditSource = (val) => {
+          if (tx.cash_account_id) applyAccountDelta('cash', tx.cash_account_id, val * srcSign);
+          else if (tx.epay_account_id) applyAccountDelta('epay', tx.epay_account_id, val * srcSign);
+          else if (tx.deposit_account_id) applyAccountDelta('deposit', tx.deposit_account_id, val * srcSign);
+        };
+
+        if (tx.type === 'expense') {
+          if (tx.method !== 'card') debitSource(amt + fee);
+        } else if (tx.type === 'income') {
+          if (tx.method !== 'card') creditSource(amt);
+        } else if (tx.type === 'payment') {
+          // Card repayment: ONLY debits source (+ fee), NEVER credits destination bank deposit!
+          debitSource(amt + fee);
+        } else if (tx.type === 'transfer') {
+          debitSource(amt + fee);
+          // Only credit destination if it's NOT a card repayment
+          if (!isRepaymentRow(tx) && tx.transfer_to_name) {
+            const toName = tx.transfer_to_name;
+            const destCash = state.cashAccounts.find(a => a.name === toName);
+            const destEpay = state.epayAccounts.find(a => a.name === toName);
+            const destDep = state.depositAccounts.find(a => toName === a.name || toName === `${a.name}（${a.last4}）`);
+            if (destCash) applyAccountDelta('cash', destCash.id, amt * srcSign);
+            else if (destEpay) applyAccountDelta('epay', destEpay.id, amt * srcSign);
+            else if (destDep) applyAccountDelta('deposit', destDep.id, amt * srcSign);
+          }
+        }
+      }
+
+      // --- Monthly Stats ---
+      function getMonthTxs(year, month) {
+        const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+        return state.transactions
+          .filter(t => t.status === 'confirmed' && typeof t.date === 'string' && t.date.startsWith(prefix))
+          .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      }
+
+      function computeMonthStats(year, month) {
+        const txs = getMonthTxs(year, month);
+        const incomeList = txs.filter(t => t.type === 'income');
+        const expenseList = txs.filter(t => t.type === 'expense' || (t.type === 'transfer' && (t.fee || 0) > 0) || (t.type === 'payment' && (t.fee || 0) > 0));
+        const income = incomeList.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const expense = txs.reduce((s, t) => {
+          if (t.type === 'expense') return s + (Number(t.amount) || 0) + (Number(t.fee) || 0);
+          if (t.type === 'transfer' || t.type === 'payment') return s + (Number(t.fee) || 0);
+          return s;
+        }, 0);
+
+        const byCat = {};
+        const incByCat = {};
+        txs.forEach(t => {
+          if (t.type === 'expense') {
+            if (Array.isArray(t.splits) && t.splits.length >= 2) {
+              t.splits.forEach(sp => {
+                const k = sp.category || '未分類';
+                byCat[k] = (byCat[k] || 0) + (Number(sp.amount) || 0);
+              });
+            } else {
+              const k = t.category || '未分類';
+              byCat[k] = (byCat[k] || 0) + (Number(t.amount) || 0);
+            }
+            if ((t.fee || 0) > 0) byCat['手續費'] = (byCat['手續費'] || 0) + Number(t.fee);
+          } else if (t.type === 'income') {
+            if (Array.isArray(t.splits) && t.splits.length >= 2) {
+              t.splits.forEach(sp => {
+                const k = sp.category || '其他收入';
+                incByCat[k] = (incByCat[k] || 0) + (Number(sp.amount) || 0);
+              });
+            } else {
+              const k = t.category || '其他收入';
+              incByCat[k] = (incByCat[k] || 0) + (Number(t.amount) || 0);
+            }
+          } else if ((t.type === 'transfer' || t.type === 'payment') && (t.fee || 0) > 0) {
+            byCat['手續費'] = (byCat['手續費'] || 0) + Number(t.fee);
+          }
+        });
+
+        const days = new Date(year, month + 1, 0).getDate();
+        const dailyExp = new Array(days).fill(0);
+        const dailyInc = new Array(days).fill(0);
+        txs.forEach(t => {
+          const day = parseInt((t.date || '').slice(8, 10), 10);
+          if (day >= 1 && day <= days) {
+            if (t.type === 'expense') dailyExp[day - 1] += (Number(t.amount) || 0) + (Number(t.fee) || 0);
+            else if (t.type === 'income') dailyInc[day - 1] += (Number(t.amount) || 0);
+            else if ((t.type === 'transfer' || t.type === 'payment') && (t.fee || 0) > 0) dailyExp[day - 1] += Number(t.fee);
+          }
+        });
+
+        return { txs, incomeList, expenseList, income, expense, byCat, incByCat, dailyExp, dailyInc, days };
+      }
+
+      // --- Shared Transaction Row HTML ---
+      function txRowHtml(t, settlements = {}) {
+        const isInc = t.type === 'income' || t.type === 'refund' || t.type === 'cashback';
+        const isTrans = t.type === 'transfer';
+        const isPay = t.type === 'payment';
+        const amtText = isInc ? fmt(t.amount, true) : (isTrans || isPay ? fmt(t.amount) : fmt(-t.amount));
+        const amtClass = isInc ? 'text-good' : (isTrans || isPay ? 'text-dim' : '');
+        const s = settlements[t.id];
+        let badgeHtml = '';
+        if (s && t.method === 'card' && t.type === 'expense') {
+          if (s.totalPeriods > 1) {
+            badgeHtml += `<span class="text-[10px] px-1.5 py-0.5 rounded bg-warn-soft font-medium">分期 ${s.totalPeriods}期（出帳${s.billedPeriods}/已繳${s.paidPeriods}）</span>`;
+          }
+          if (s.status === 'paid') {
+            badgeHtml += `<span class="text-[10px] px-1.5 py-0.5 rounded bg-good-soft font-semibold">✓ 已繳清</span>`;
+          } else if (s.status === 'partial') {
+            badgeHtml += `<span class="text-[10px] px-1.5 py-0.5 rounded bg-warn-soft font-medium">部分繳納（餘 ${fmt(s.remaining)}）</span>`;
+          }
+        }
+        if ((t.fee || 0) > 0) {
+          badgeHtml += `<span class="text-[10px] px-1.5 py-0.5 rounded card-alt text-dim">手續費 ${fmt(t.fee)}</span>`;
+        }
+        let splitHtml = '';
+        if (Array.isArray(t.splits) && t.splits.length >= 2) {
+          splitHtml = `<div class="text-[11px] text-dim mt-0.5 truncate">${t.splits.map(sp => `${esc(sp.category)}${sp.subcategory ? '/' + esc(sp.subcategory) : ''}: ${fmt(sp.amount)}`).join(' · ')}</div>`;
+        }
+        const sub = `${esc(t.category || '未分類')}${t.subcategory ? ' / ' + esc(t.subcategory) : ''} · ${esc(t.account_name || METHOD_LABELS[t.method] || '')}${t.transfer_to_name ? ' → ' + esc(t.transfer_to_name) : ''} · ${t.date.slice(5).replace('-', '/')}`;
+        return `
+          <button type="button" data-edit-tx="${t.id}" class="w-full py-2.5 px-2 -mx-2 rounded-xl flex items-start justify-between gap-3 text-left hover:opacity-80">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center flex-wrap gap-1.5">
+                <span class="text-sm font-medium truncate">${esc(t.title || t.category || '紀錄')}</span>
+                ${badgeHtml}
+              </div>
+              <div class="text-[11px] text-dim truncate mt-0.5">${sub}</div>
+              ${splitHtml}
+            </div>
+            <span class="text-sm font-semibold num shrink-0 ${amtClass}">${amtText}</span>
+          </button>
+        `;
+      }
+
+      // --- RENDER: OVERVIEW ---
+      function renderOverview() {
+        const depSum = state.depositAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+        const cashSum = state.cashAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+        const epaySum = state.epayAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+        const cardData = computeCardSummaries();
+        const assetTotal = depSum + cashSum + epaySum - cardData.totalUnpaid;
+        const mStats = computeMonthStats(ui.calYear, ui.calMonth);
+
+        let expandHtml = '';
+        if (ui.overviewExpand === 'income') {
+          expandHtml = `
+            <div class="mt-3 pt-3 border-t border-white/15 space-y-1 max-h-64 overflow-y-auto">
+              ${mStats.incomeList.length ? mStats.incomeList.map(t => `
+                <button type="button" data-edit-tx="${t.id}" class="w-full py-2 px-2 rounded-lg flex items-center justify-between text-left hover:bg-white/10 text-xs">
+                  <span class="truncate">${esc(t.title)} <span class="opacity-70">(${t.date.slice(5)})</span></span>
+                  <span class="num font-semibold shrink-0 ml-2">${fmt(t.amount, true)}</span>
+                </button>`).join('') : '<p class="text-xs opacity-70 py-2">本月無收入紀錄</p>'}
+            </div>`;
+        } else if (ui.overviewExpand === 'expense') {
+          expandHtml = `
+            <div class="mt-3 pt-3 border-t border-white/15 space-y-1 max-h-64 overflow-y-auto">
+              ${mStats.expenseList.length ? mStats.expenseList.map(t => `
+                <button type="button" data-edit-tx="${t.id}" class="w-full py-2 px-2 rounded-lg flex items-center justify-between text-left hover:bg-white/10 text-xs">
+                  <span class="truncate">${esc(t.title)} <span class="opacity-70">(${t.date.slice(5)})</span></span>
+                  <span class="num font-semibold shrink-0 ml-2">${fmt(-(Number(t.amount) + (t.type === 'expense' ? (Number(t.fee) || 0) : 0)))}</span>
+                </button>`).join('') : '<p class="text-xs opacity-70 py-2">本月無支出紀錄</p>'}
+            </div>`;
+        }
+
+        // Due reminders (only cards with unpaid balance)
+        const dueReminders = Object.values(cardData.byBank).filter(b => b.unpaid > 0).map(b => {
+          const dueDay = b.cards.find(c => c.due_day)?.due_day;
+          return `
+            <div class="card p-3 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold truncate">${esc(b.bank.name)} 信用卡</p>
+                <p class="text-xs text-dim num">目前消費金額 ${fmt(b.unpaid)}${dueDay ? ` · 繳款日 每月 ${dueDay} 日` : ''}</p>
+              </div>
+              <button type="button" data-open-pay-bank="${b.bank.id}" class="px-3 rounded-xl text-xs font-semibold btn-accent shrink-0">繳卡費</button>
+            </div>`;
+        }).join('');
+
+        // Calendar (ONLY marks due day, NO early orange reminder window!)
+        const firstDay = new Date(ui.calYear, ui.calMonth, 1).getDay();
+        const daysInMonth = new Date(ui.calYear, ui.calMonth + 1, 0).getDate();
+        const monthPrefix = `${ui.calYear}-${String(ui.calMonth + 1).padStart(2, '0')}-`;
+        const dueDays = new Set();
+        state.cards.forEach(c => { if (c.due_day) dueDays.add(c.due_day); });
+
+        let calCells = '';
+        for (let i = 0; i < firstDay; i++) calCells += '<div></div>';
+        for (let d = 1; d <= daysInMonth; d++) {
+          const ds = `${monthPrefix}${String(d).padStart(2, '0')}`;
+          const hasTx = state.transactions.some(t => t.status === 'confirmed' && t.date === ds);
+          const hasDraft = state.transactions.some(t => t.status === 'draft' && t.date === ds);
+          const isDue = dueDays.has(d);
+          const isActive = ui.selectedDate === ds;
+          calCells += `
+            <button type="button" data-cal-date="${ds}" class="cal-cell flex flex-col items-center justify-center p-1 ${isActive ? 'active font-bold' : ''}">
+              <span class="text-xs num">${d}</span>
+              <span class="dot-row">
+                ${hasTx ? `<span class="cal-dot" style="background:${isActive ? '#fff' : 'var(--accent)'}"></span>` : ''}
+                ${hasDraft ? `<span class="cal-dot" style="background:${isActive ? '#fff' : 'var(--warn)'}"></span>` : ''}
+                ${isDue ? `<span class="cal-dot" style="background:${isActive ? '#fff' : 'var(--danger)'}"></span>` : ''}
+              </span>
+            </button>`;
+        }
+
+        const dayTxs = state.transactions
+          .filter(t => t.status === 'confirmed' && t.date === ui.selectedDate)
+          .sort((a, b) => b.id - a.id);
+        const dayDueCards = state.cards.filter(c => c.due_day === parseInt(ui.selectedDate.slice(8, 10), 10));
+
+        document.getElementById('view-overview').innerHTML = `
+          <div class="rounded-2xl p-5 shadow-sm" style="background: var(--accent); color: var(--on-accent);">
+            <p class="text-xs opacity-80">資產總額</p>
+            <p class="text-3xl font-bold num tracking-tight mt-0.5">${fmt(assetTotal)}</p>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 pt-3 border-t border-white/15 text-xs">
+              <div><span class="opacity-70 block">帳戶</span><span class="num font-semibold">${fmt(depSum)}</span></div>
+              <div><span class="opacity-70 block">現金</span><span class="num font-semibold">${fmt(cashSum)}</span></div>
+              <div><span class="opacity-70 block">電子支付</span><span class="num font-semibold">${fmt(epaySum)}</span></div>
+              <div><span class="opacity-70 block">信用卡未繳</span><span class="num font-semibold">${fmt(-cardData.totalUnpaid)}</span></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-white/15">
+              <button type="button" data-expand-ov="income" class="rounded-xl p-2.5 text-left transition-colors ${ui.overviewExpand === 'income' ? 'bg-white/20' : 'bg-white/10 hover:bg-white/15'}">
+                <span class="text-[11px] opacity-80 block">${ui.calMonth + 1}月收入 ▾</span>
+                <span class="text-base font-bold num">${fmt(mStats.income)}</span>
+              </button>
+              <button type="button" data-expand-ov="expense" class="rounded-xl p-2.5 text-left transition-colors ${ui.overviewExpand === 'expense' ? 'bg-white/20' : 'bg-white/10 hover:bg-white/15'}">
+                <span class="text-[11px] opacity-80 block">${ui.calMonth + 1}月支出 ▾</span>
+                <span class="text-base font-bold num">${fmt(mStats.expense)}</span>
+              </button>
+            </div>
+            ${expandHtml}
+          </div>
+
+          ${dueReminders ? `<div class="space-y-2"><h2 class="text-xs font-semibold text-dim px-1">繳款提醒</h2>${dueReminders}</div>` : ''}
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <button type="button" id="cal-prev" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="上個月"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+              <span class="text-sm font-bold num">${ui.calYear}年 ${ui.calMonth + 1}月</span>
+              <button type="button" id="cal-next" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="下個月"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+            </div>
+            <div class="grid grid-cols-7 text-center text-[11px] text-dim font-medium">
+              <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+            </div>
+            <div class="grid grid-cols-7 gap-1">${calCells}</div>
+            <div class="flex items-center justify-center gap-4 text-[11px] text-dim pt-1">
+              <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--accent)"></span>紀錄</span>
+              <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--warn)"></span>草稿</span>
+              <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--danger)"></span>繳款日</span>
+            </div>
+          </div>
+
+          <div id="cal-day-panel" class="card p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold num">${ui.selectedDate} 紀錄</h3>
+              <button type="button" data-quick-add-date="${ui.selectedDate}" class="text-xs font-semibold px-3 py-1 rounded-lg btn-accent-soft">+ 當日新增</button>
+            </div>
+            ${dayDueCards.length ? `<div class="text-xs px-3 py-2 rounded-xl bg-danger-soft font-medium">繳款日：${dayDueCards.map(c => esc(c.name)).join('、')}</div>` : ''}
+            <div class="divide-y divide-[var(--border)]">
+              ${dayTxs.length ? dayTxs.map(t => txRowHtml(t, cardData.settlements)).join('') : '<p class="text-xs text-dim py-4 text-center">當日無紀錄</p>'}
+            </div>
+          </div>
+        `;
+      }
+
+      // --- RENDER: ACCOUNTS ---
+      function renderAccounts() {
+        const cardData = computeCardSummaries();
+        const container = document.getElementById('view-accounts');
+
+        // Shared date range filter (selected at first level of Accounts tab)
+        const yNow = today.getFullYear();
+        const mNow = today.getMonth();
+        let start = '', end = '', periodLabel = '';
+        if (ui.accPeriod === 'thisMonth') {
+          start = `${yNow}-${String(mNow + 1).padStart(2, '0')}-01`;
+          end = `${yNow}-${String(mNow + 1).padStart(2, '0')}-${String(new Date(yNow, mNow + 1, 0).getDate()).padStart(2, '0')}`;
+          periodLabel = '本月';
+        } else if (ui.accPeriod === 'lastMonth') {
+          const dPrev = new Date(yNow, mNow - 1, 1);
+          const yp = dPrev.getFullYear(), mp = dPrev.getMonth();
+          start = `${yp}-${String(mp + 1).padStart(2, '0')}-01`;
+          end = `${yp}-${String(mp + 1).padStart(2, '0')}-${String(new Date(yp, mp + 1, 0).getDate()).padStart(2, '0')}`;
+          periodLabel = '上月';
+        } else if (ui.accPeriod === 'last3Months') {
+          const dStart = new Date(yNow, mNow - 2, 1);
+          start = `${dStart.getFullYear()}-${String(dStart.getMonth() + 1).padStart(2, '0')}-01`;
+          end = `${yNow}-${String(mNow + 1).padStart(2, '0')}-${String(new Date(yNow, mNow + 1, 0).getDate()).padStart(2, '0')}`;
+          periodLabel = '近三月';
+        } else if (ui.accPeriod === 'year') {
+          start = `${yNow}-01-01`;
+          end = `${yNow}-12-31`;
+          periodLabel = '全年';
+        } else {
+          start = ui.accCustomStart || '';
+          end = ui.accCustomEnd || '';
+          periodLabel = '自訂期間';
+        }
+
+        const inPeriod = (t) => (!start || t.date >= start) && (!end || t.date <= end);
+        const periodOptions = [
+          ['thisMonth', '本月'],
+          ['lastMonth', '上月'],
+          ['last3Months', '近三月'],
+          ['year', '全年'],
+          ['custom', '自訂']
+        ];
+
+        // Second-level detail view when an account/card is selected
+        if (ui.accountDetail) {
+          const { kind, id } = ui.accountDetail;
+          let title = '';
+          let subtitle = '';
+          let balanceText = '';
+          let balanceClass = '';
+          let txs = [];
+          let addBtnAttr = '';
+          let extraHeaderBtn = '';
+
+          if (kind === 'cash') {
+            const a = state.cashAccounts.find(x => x.id === id);
+            if (!a) { ui.accountDetail = null; return renderAccounts(); }
+            title = a.name;
+            subtitle = '現金子項目';
+            balanceText = fmt(a.balance);
+            txs = state.transactions.filter(t => t.status === 'confirmed' && t.cash_account_id === a.id);
+            addBtnAttr = `data-add-cash="${a.id}"`;
+          } else if (kind === 'epay') {
+            const a = state.epayAccounts.find(x => x.id === id);
+            if (!a) { ui.accountDetail = null; return renderAccounts(); }
+            title = a.name;
+            subtitle = a.kind || '電子支付';
+            balanceText = fmt(a.balance);
+            txs = state.transactions.filter(t => t.status === 'confirmed' && t.epay_account_id === a.id);
+            addBtnAttr = `data-add-epay="${a.id}"`;
+          } else if (kind === 'deposit') {
+            const a = state.depositAccounts.find(x => x.id === id);
+            if (!a) { ui.accountDetail = null; return renderAccounts(); }
+            const bank = state.banks.find(b => b.id === a.bank_id);
+            title = `${a.name}${a.last4 ? ` (${a.last4})` : ''}`;
+            subtitle = `${bank ? bank.name + ' · ' : ''}帳戶交易`;
+            balanceText = fmt(a.balance);
+            // Exclude card repayments from bank deposit transaction list
+            txs = state.transactions.filter(t => t.status === 'confirmed' && t.deposit_account_id === a.id && !isRepaymentRow(t));
+            addBtnAttr = `data-add-dep="${a.id}"`;
+          } else if (kind === 'card') {
+            const c = state.cards.find(x => x.id === id);
+            if (!c) { ui.accountDetail = null; return renderAccounts(); }
+            const cInfo = cardData.byCard[c.id];
+            const bInfo = cardData.byBank[c.bank_id];
+            title = `${c.name}${c.last4 ? ` (${c.last4})` : ''}`;
+            subtitle = `${bInfo ? bInfo.bank.name : '信用卡'}${c.statement_day ? ` · 結帳 ${c.statement_day} 日` : ''}${c.due_day ? ` · 繳款 ${c.due_day} 日` : ''}`;
+            balanceText = cInfo.unpaid > 0 ? fmt(-cInfo.unpaid) : 'NT$0';
+            balanceClass = cInfo.unpaid > 0 ? 'text-danger' : 'text-good';
+            txs = state.transactions.filter(t => t.status === 'confirmed' && t.method === 'card' && t.card_id === c.id);
+            addBtnAttr = `data-add-card="${c.id}"`;
+            if (bInfo) extraHeaderBtn = `<button type="button" data-open-pay-bank="${bInfo.bank.id}" class="px-3 rounded-xl text-xs font-semibold btn-accent shrink-0">繳卡費</button>`;
+          } else if (kind === 'bankCards') {
+            const bInfo = cardData.byBank[id];
+            if (!bInfo) { ui.accountDetail = null; return renderAccounts(); }
+            const cardIds = new Set(bInfo.cards.map(c => c.id));
+            title = `${bInfo.bank.name} 刷卡明細`;
+            subtitle = `共 ${bInfo.cards.length} 張卡片${bInfo.repaid > 0 ? ` · 已還款 ${fmt(bInfo.repaid)}` : ''}`;
+            balanceText = fmt(bInfo.unpaid);
+            balanceClass = bInfo.unpaid > 0 ? 'text-danger' : 'text-good';
+            txs = state.transactions.filter(t => t.status === 'confirmed' && t.method === 'card' && cardIds.has(t.card_id));
+            extraHeaderBtn = `<button type="button" data-open-pay-bank="${id}" class="px-3 rounded-xl text-xs font-semibold btn-accent shrink-0">繳卡費</button>`;
+          }
+
+          txs = [...txs].filter(inPeriod).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+          const periodInc = txs.filter(t => t.type === 'income' || t.type === 'refund' || t.type === 'cashback').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          const periodExp = txs.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0) + (Number(t.fee) || 0), 0);
+
+          container.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" id="btn-acc-back" class="px-3 rounded-xl text-xs font-semibold card flex items-center gap-1.5">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>返回帳戶
+              </button>
+              <div class="flex items-center gap-2">
+                ${extraHeaderBtn}
+                ${addBtnAttr ? `<button type="button" ${addBtnAttr} class="px-3 rounded-xl text-xs font-semibold btn-accent-soft">+ 新增</button>` : ''}
+              </div>
+            </div>
+
+            <div class="card p-4">
+              <p class="text-xs text-dim">${esc(subtitle)}</p>
+              <div class="flex items-baseline justify-between gap-2 mt-1">
+                <h2 class="text-base font-bold truncate">${esc(title)}</h2>
+                <span class="text-xl font-bold num shrink-0 ${balanceClass}">${balanceText}</span>
+              </div>
+            </div>
+
+            <div class="card p-4 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-semibold text-dim">${periodLabel}${ui.accPeriod === 'custom' && (start || end) ? `（${start || '起'} ~ ${end || '今'}）` : ''} · ${txs.length} 筆</span>
+                <div class="flex items-center gap-3 num">
+                  ${periodInc > 0 ? `<span class="text-good font-semibold">收入 ${fmt(periodInc)}</span>` : ''}
+                  ${periodExp > 0 ? `<span class="text-danger font-semibold">支出 ${fmt(periodExp)}</span>` : ''}
+                </div>
+              </div>
+              <div class="divide-y divide-[var(--border)]">
+                ${txs.length ? txs.map(t => txRowHtml(t, cardData.settlements)).join('') : `<p class="text-xs text-dim py-8 text-center">${periodLabel}尚無交易紀錄</p>`}
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        // First-level clean overview of accounts + Period selector
+        const cashList = sortByOrder(state.cashAccounts, state.accountOrder.cash);
+        const epayList = sortByOrder(state.epayAccounts, state.accountOrder.epay);
+        const bankList = sortByOrder(state.banks, state.accountOrder.banks);
+
+        const cashTotal = cashList.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+        const epayTotal = epayList.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+
+        const periodSelectorHtml = `
+          <div class="card p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-dim">交易紀錄期間</span>
+              <span class="text-[11px] text-dim num">${start && end ? `${start} ~ ${end}` : periodLabel}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="篩選期間">
+              ${periodOptions.map(([k, lbl]) => `
+                <button type="button" data-acc-period="${k}" class="px-3 py-1.5 min-h-[2.25rem] rounded-xl text-xs font-semibold transition-colors ${ui.accPeriod === k ? 'btn-accent' : 'card-alt'}">${lbl}</button>
+              `).join('')}
+            </div>
+            ${ui.accPeriod === 'custom' ? `
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label class="text-[11px] text-dim block mb-1">開始日期</label>
+                  <input type="date" id="inp-acc-start" class="field text-xs py-1.5" value="${esc(ui.accCustomStart)}" />
+                </div>
+                <div>
+                  <label class="text-[11px] text-dim block mb-1">結束日期</label>
+                  <input type="date" id="inp-acc-end" class="field text-xs py-1.5" value="${esc(ui.accCustomEnd)}" />
+                </div>
+              </div>` : ''}
+          </div>`;
+
+        const cashHtml = cashList.map(a => {
+          const cnt = state.transactions.filter(t => t.status === 'confirmed' && t.cash_account_id === a.id && inPeriod(t)).length;
+          return `
+            <button type="button" data-open-acc="cash:${a.id}" class="card w-full p-3.5 flex items-center justify-between gap-3 text-left hover:opacity-85">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold truncate">${esc(a.name)}</p>
+                <p class="text-[11px] text-dim mt-0.5">${periodLabel} ${cnt} 筆交易</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-base font-bold num">${fmt(a.balance)}</span>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-dim"></i>
+              </div>
+            </button>`;
+        }).join('');
+
+        const epayHtml = epayList.map(a => {
+          const cnt = state.transactions.filter(t => t.status === 'confirmed' && t.epay_account_id === a.id && inPeriod(t)).length;
+          return `
+            <button type="button" data-open-acc="epay:${a.id}" class="card w-full p-3.5 flex items-center justify-between gap-3 text-left hover:opacity-85">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold truncate">${esc(a.name)} <span class="text-[11px] font-normal text-dim">${esc(a.kind || '電子支付')}</span></p>
+                <p class="text-[11px] text-dim mt-0.5">${periodLabel} ${cnt} 筆交易</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-base font-bold num">${fmt(a.balance)}</span>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-dim"></i>
+              </div>
+            </button>`;
+        }).join('');
+
+        const banksHtml = bankList.map(b => {
+          const deps = sortByOrder(state.depositAccounts.filter(a => a.bank_id === b.id), state.accountOrder.deposits);
+          const bInfo = cardData.byBank[b.id] || { cards: [], charges: 0, repaid: 0, unpaid: 0 };
+          const hasCards = bInfo.cards.length > 0;
+          const depTotal = deps.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+          if (!state.settings.appearance.showUnsetAccounts && deps.length === 0 && !hasCards) return '';
+
+          const depRows = deps.map(a => {
+            const cnt = state.transactions.filter(t => t.status === 'confirmed' && t.deposit_account_id === a.id && !isRepaymentRow(t) && inPeriod(t)).length;
+            return `
+              <button type="button" data-open-acc="deposit:${a.id}" class="w-full py-2.5 flex items-center justify-between gap-2 text-left text-sm hover:opacity-80">
+                <div class="min-w-0">
+                  <span class="truncate block font-medium">${esc(a.name)}${a.last4 ? ` <span class="text-xs text-dim num font-normal">(${esc(a.last4)})</span>` : ''}</span>
+                  <span class="text-[11px] text-dim">${periodLabel} ${cnt} 筆帳戶交易</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="font-semibold num">${fmt(a.balance)}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-dim"></i>
+                </div>
+              </button>`;
+          }).join('');
+
+          const cardRows = bInfo.cards.map(c => {
+            const cInfo = cardData.byCard[c.id];
+            const cnt = state.transactions.filter(t => t.status === 'confirmed' && t.method === 'card' && t.card_id === c.id && inPeriod(t)).length;
+            return `
+              <button type="button" data-open-acc="card:${c.id}" class="w-full py-2.5 flex items-center justify-between gap-2 text-left text-sm hover:opacity-80">
+                <div class="min-w-0">
+                  <span class="truncate block font-medium">${esc(c.name)}${c.last4 ? ` <span class="text-xs text-dim num font-normal">(${esc(c.last4)})</span>` : ''}</span>
+                  <span class="text-[11px] text-dim num">${periodLabel} ${cnt} 筆刷卡${c.statement_day ? ` · 結帳 ${c.statement_day} 日` : ''}${c.due_day ? ` · 繳款 ${c.due_day} 日` : ''}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="font-semibold num ${cInfo.unpaid > 0 ? 'text-danger' : 'text-good'}">${cInfo.unpaid > 0 ? fmt(-cInfo.unpaid) : 'NT$0'}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-dim"></i>
+                </div>
+              </button>`;
+          }).join('');
+
+          return `
+            <div class="card p-4 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-bold">${esc(b.name)}</h3>
+                  <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-dim mt-0.5 num">
+                    ${deps.length ? `<span>帳戶 ${fmt(depTotal)}</span>` : ''}
+                    ${hasCards ? `<span>目前消費金額 <strong class="${bInfo.unpaid > 0 ? 'text-danger' : 'text-good'}">${fmt(bInfo.unpaid)}</strong></span>` : ''}
+                    ${bInfo.repaid > 0 ? `<span class="text-good">已還款 ${fmt(bInfo.repaid)}</span>` : ''}
+                  </div>
+                </div>
+                <button type="button" data-open-pay-bank="${b.id}" class="px-3 rounded-xl text-xs font-semibold ${hasCards ? 'btn-accent' : 'btn-accent-soft'} shrink-0">
+                  ${hasCards ? '繳卡費' : '轉帳'}
+                </button>
+              </div>
+              ${deps.length ? `<div class="pt-2 border-t border-theme"><p class="text-[11px] font-semibold text-dim">帳戶</p><div class="divide-y divide-[var(--border)]">${depRows}</div></div>` : ''}
+              ${hasCards ? `
+                <div class="pt-2 border-t border-theme">
+                  <div class="flex items-center justify-between">
+                    <p class="text-[11px] font-semibold text-dim">信用卡</p>
+                    <button type="button" data-open-acc="bankCards:${b.id}" class="text-[11px] font-semibold py-0.5 px-2 min-h-0 rounded-lg btn-accent-soft">全部刷卡明細</button>
+                  </div>
+                  <div class="divide-y divide-[var(--border)]">${cardRows}</div>
+                </div>` : ''}
+            </div>`;
+        }).join('');
+
+        container.innerHTML = `
+          ${periodSelectorHtml}
+          <div class="space-y-2">
+            <div class="flex items-center justify-between px-1">
+              <h2 class="text-sm font-bold">現金</h2>
+              <span class="text-sm font-bold num">${fmt(cashTotal)}</span>
+            </div>
+            ${cashHtml}
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between px-1">
+              <h2 class="text-sm font-bold">電子支付</h2>
+              <span class="text-sm font-bold num">${fmt(epayTotal)}</span>
+            </div>
+            ${epayHtml}
+          </div>
+          <div class="space-y-2.5">
+            <h2 class="text-sm font-bold px-1">銀行與信用卡</h2>
+            ${banksHtml}
+          </div>
+        `;
+      }
+
+      // --- Duplicate Detection & AI Statement Parsing ---
+      function findDuplicate(item) {
+        const amt = Number(item.amount) || 0;
+        const tol = Math.max(10, Math.round(amt * 0.01));
+        const d0 = new Date((item.date || todayStr) + 'T00:00:00').getTime();
+        const norm = (s) => String(s || '').toLowerCase().replace(/[\s\-_/*]/g, '');
+        const n1 = norm(item.title || item.merchant);
+        return state.transactions.find(t => {
+          if (t.status !== 'confirmed') return false;
+          const d1 = new Date((t.date || todayStr) + 'T00:00:00').getTime();
+          if (Math.abs(d1 - d0) > 3 * 86400000) return false;
+          if (Math.abs((Number(t.amount) || 0) - amt) > tol) return false;
+          const n2 = norm(t.title || t.merchant);
+          return !n1 || !n2 || n1 === n2 || n1.includes(n2) || n2.includes(n1);
+        });
+      }
+
+      function guessCategory(title) {
+        const s = String(title || '');
+        if (/超商|7-11|全家|萊爾富|OK|麥當勞|星巴克|咖啡|便當|餐|食|鍋|麵|全聯|家樂福|好市多|Costco|外送|Uber ?Eats|foodpanda/i.test(s)) return '飲食';
+        if (/中油|台塑|加油|高鐵|台鐵|捷運|Uber|計程車|停車|eTag|客運/i.test(s)) return '交通';
+        if (/中華電信|遠傳|台哥大|台灣大哥大|電信|水費|電費|瓦斯|光世代|房租/i.test(s)) return '居家';
+        if (/iCloud|Netflix|Spotify|YouTube|電影|遊戲|Steam|訂閱/i.test(s)) return '娛樂';
+        if (/診所|醫院|藥局|掛號|牙醫|醫療/i.test(s)) return '醫療';
+        if (/保費|保險|人壽|產險/i.test(s)) return '保險';
+        return '其他';
+      }
+
+      function matchCardByLast4(last4) {
+        if (!last4) return null;
+        const clean = String(last4).replace(/\D/g, '').slice(-4);
+        if (clean.length !== 4) return null;
+        const found = state.cards.find(c => String(c.last4 || '').trim() === clean);
+        return found ? found.id : null;
+      }
+
+      function parseStatementText(rawText, defaultCardId = null) {
+        const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const skipRe = /(本期應繳|應繳總額|最低應繳|信用額度|本期結餘|可用餘額|上期帳單|上期結餘|繳款截止|小計|合計|總計)/;
+        const items = [];
+        lines.forEach(line => {
+          if (skipRe.test(line)) return;
+          const mDate = line.match(/(\d{2,4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+          if (!mDate) return;
+          let y = parseInt(mDate[1], 10);
+          if (y < 1911) y += 1911;
+          const date = `${y}-${String(mDate[2]).padStart(2, '0')}-${String(mDate[3]).padStart(2, '0')}`;
+          const rest = line.replace(mDate[0], '').trim();
+          const mAmt = rest.match(/[\-]?(?:NT\$|TWD|\$)?\s*([\d,]+)\s*$/);
+          if (!mAmt) return;
+          const amt = parseInt(mAmt[1].replace(/,/g, ''), 10);
+          if (!amt || amt <= 0) return;
+          const title = rest.slice(0, rest.lastIndexOf(mAmt[0])).replace(/\s+/g, ' ').trim() || '帳單消費';
+          items.push({
+            date,
+            title,
+            amount: amt,
+            category: guessCategory(title),
+            card_id: defaultCardId
+          });
+        });
+        return items;
+      }
+
+      function stageAiPreview(items, fallbackCardId = null) {
+        ui.aiPreview = items.map((it, idx) => {
+          const cid = it.card_id || matchCardByLast4(it.last4) || fallbackCardId || null;
+          const dup = findDuplicate({ date: it.date, title: it.title, amount: it.amount });
+          return {
+            uid: `ai_${Date.now()}_${idx}`,
+            checked: !dup,
+            date: /^\d{4}-\d{2}-\d{2}$/.test(it.date || '') ? it.date : todayStr,
+            title: String(it.title || it.merchant || '帳單消費').trim(),
+            amount: Math.max(1, Math.round(Number(it.amount) || 0)),
+            category: it.category || guessCategory(it.title || ''),
+            card_id: cid,
+            duplicate: dup ? { title: dup.title, amount: dup.amount, date: dup.date } : null
+          };
+        }).filter(it => it.amount > 0);
+      }
+
+      async function runAiStatementRead() {
+        const text = (document.getElementById('stmt-text')?.value || '').trim();
+        const cardSel = document.getElementById('stmt-card')?.value || '';
+        const defaultCardId = cardSel ? +cardSel : null;
+        const apiKey = (state.settings.geminiApiKey || '').trim();
+
+        ui.aiError = '';
+        if (!text && !ui.aiImageBase64) {
+          ui.aiError = '請先上傳帳單照片，或貼上帳單明細文字。';
+          renderAdd();
+          return;
+        }
+
+        // No API key: fall back to built-in smart text parser when text is provided
+        if (!apiKey) {
+          if (text) {
+            const parsed = parseStatementText(text, defaultCardId);
+            if (!parsed.length) {
+              ui.aiError = '文字解析未找到明細（需包含日期與金額），也可設定 Gemini API Key 啟用 AI 辨識。';
+            } else {
+              stageAiPreview(parsed, defaultCardId);
+              toast(`已解析 ${parsed.length} 筆，請檢查後匯入`);
+            }
+          } else {
+            ui.showAiKeyConfig = true;
+            ui.aiError = '照片 AI 辨識需要填入 Gemini API Key（僅儲存在本機瀏覽器），或先複製帳單文字貼上解析。';
+          }
+          renderAdd();
+          return;
+        }
+
+        // Call Gemini API directly from browser
+        ui.aiLoading = true;
+        renderAdd();
+        try {
+          const catNames = state.categories.filter(c => !c.parent_id && c.active).map(c => c.name).join('、');
+          const prompt = `請從提供的台灣信用卡帳單或收據內容中，逐筆萃取出所有「消費交易明細」（忽略本期應繳總額、最低應繳、信用額度、小計、合計）。
+請只回傳合法的 JSON 陣列（不要包含 markdown 標記或其他文字），每個物件包含欄位：
+- date: "YYYY-MM-DD"（民國年請加 1911）
+- title: 消費名稱或商家（字串）
+- amount: 正整數台幣金額（數字）
+- category: 從「${catNames || '飲食、交通、購物、居家、娛樂、醫療、保險、其他'}」選一個最合適的分類
+- last4: 若看得出卡號末四碼請填入 4 碼字串，否則空字串 ""
+${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
+
+          const parts = [{ text: prompt }];
+          if (ui.aiImageBase64) {
+            parts.push({ inline_data: { mime_type: ui.aiImageMime || 'image/jpeg', data: ui.aiImageBase64 } });
+          }
+
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts }],
+                generationConfig: { responseMimeType: 'application/json' }
+              })
+            }
+          );
+          if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error(errJson?.error?.message || `HTTP ${resp.status}`);
+          }
+          const data = await resp.json();
+          const rawOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+          const cleanJson = rawOut.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+          const arr = JSON.parse(cleanJson);
+          if (!Array.isArray(arr) || arr.length === 0) {
+            ui.aiError = 'AI 未辨識到任何有效消費明細，請確認圖片清晰或文字包含日期與金額。';
+          } else {
+            stageAiPreview(arr, defaultCardId);
+            toast(`AI 已辨識 ${arr.length} 筆明細，請檢查後匯入`);
+          }
+        } catch (err) {
+          if (text) {
+            const fallback = parseStatementText(text, defaultCardId);
+            if (fallback.length) {
+              stageAiPreview(fallback, defaultCardId);
+              ui.aiError = `AI 連線失敗（${err.message}），已改用內建文字解析 ${fallback.length} 筆。`;
+            } else {
+              ui.aiError = `AI 辨識失敗：${err.message}`;
+            }
+          } else {
+            ui.aiError = `AI 辨識失敗：${err.message}`;
+          }
+        } finally {
+          ui.aiLoading = false;
+          renderAdd();
+        }
+      }
+
+      // --- RENDER: ADD ---
+      function renderAdd() {
+        const drafts = state.transactions.filter(t => t.status === 'draft').sort((a, b) => b.date.localeCompare(a.date));
+        const topCats = state.categories.filter(c => !c.parent_id && c.active);
+        const hasKey = !!(state.settings.geminiApiKey || '').trim();
+        const checkedCount = ui.aiPreview.filter(x => x.checked).length;
+
+        const previewHtml = ui.aiPreview.length ? `
+          <div class="card p-4 space-y-3 border-2" style="border-color: var(--accent);">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold">匯入前檢查（${ui.aiPreview.length} 筆）</h2>
+                <p class="text-[11px] text-dim">已勾選 ${checkedCount} 筆，可先修改內容或取消重複項目</p>
+              </div>
+              <div class="flex gap-1.5">
+                <button type="button" id="btn-ai-check-all" class="px-2.5 py-1 min-h-0 rounded-lg card-alt text-[11px] font-medium">全選</button>
+                <button type="button" id="btn-ai-uncheck-all" class="px-2.5 py-1 min-h-0 rounded-lg card-alt text-[11px] font-medium">全不選</button>
+                <button type="button" id="btn-ai-clear-preview" class="px-2.5 py-1 min-h-0 rounded-lg bg-danger-soft text-[11px] font-medium">清除</button>
+              </div>
+            </div>
+            <div class="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
+              ${ui.aiPreview.map((it, idx) => `
+                <div class="card-alt p-3 rounded-xl space-y-2">
+                  <div class="flex items-start gap-2.5">
+                    <input type="checkbox" data-ai-chk="${idx}" class="w-5 h-5 mt-1 shrink-0" ${it.checked ? 'checked' : ''} />
+                    <div class="flex-1 min-w-0 space-y-2">
+                      ${it.duplicate ? `<div class="text-[11px] px-2 py-1 rounded-lg bg-warn-soft font-medium">疑似重複：${esc(it.duplicate.title)} ${fmt(it.duplicate.amount)}（${it.duplicate.date}）</div>` : ''}
+                      <div class="grid grid-cols-2 gap-2">
+                        <input type="date" data-ai-field="${idx}:date" class="field text-xs py-1.5" value="${esc(it.date)}" />
+                        <input type="number" data-ai-field="${idx}:amount" class="field text-xs py-1.5 num font-semibold" value="${it.amount}" />
+                      </div>
+                      <input type="text" data-ai-field="${idx}:title" class="field text-xs py-1.5" value="${esc(it.title)}" placeholder="名稱／商家" />
+                      <div class="grid grid-cols-2 gap-2">
+                        <select data-ai-field="${idx}:category" class="field text-xs py-1.5">
+                          ${topCats.map(c => `<option value="${esc(c.name)}" ${it.category === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+                        </select>
+                        <select data-ai-field="${idx}:card_id" class="field text-xs py-1.5">
+                          <option value="">未綁定卡片</option>
+                          ${state.cards.map(c => `<option value="${c.id}" ${it.card_id === c.id ? 'selected' : ''}>${esc(c.name)}${c.last4 ? ` (${c.last4})` : ''}</option>`).join('')}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>`).join('')}
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" id="btn-ai-save-drafts" class="rounded-xl text-xs font-semibold card-alt">存為草稿（${checkedCount}）</button>
+              <button type="button" id="btn-ai-import-now" class="rounded-xl text-xs font-semibold btn-accent" ${checkedCount === 0 ? 'disabled style="opacity:0.5"' : ''}>匯入紀錄（${checkedCount}）</button>
+            </div>
+          </div>` : '';
+
+        const draftHtml = drafts.map(d => {
+          const dup = findDuplicate(d);
+          return `
+            <div class="card p-3.5 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center flex-wrap gap-1.5">
+                    <span class="text-sm font-semibold truncate">${esc(d.title)}</span>
+                    ${dup ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-warn-soft font-semibold">疑似重複</span>` : ''}
+                  </div>
+                  <p class="text-xs text-dim num mt-0.5">${esc(d.date)} · ${esc(d.account_name || '未綁定卡片')}</p>
+                  ${dup ? `<p class="text-[11px] text-warn mt-0.5">相近紀錄：${esc(dup.title)} ${fmt(dup.amount)} (${dup.date})</p>` : ''}
+                </div>
+                <span class="text-sm font-bold num shrink-0">${fmt(d.amount)}</span>
+              </div>
+              <div class="flex items-center gap-2 pt-1">
+                <button type="button" data-confirm-draft="${d.id}" class="flex-1 rounded-xl text-xs font-semibold btn-accent">入帳</button>
+                <button type="button" data-edit-tx="${d.id}" class="px-3 rounded-xl text-xs font-medium card-alt">補細節</button>
+                <button type="button" data-ignore-draft="${d.id}" class="px-3 rounded-xl text-xs font-medium bg-danger-soft">忽略</button>
+              </div>
+            </div>`;
+        }).join('');
+
+        document.getElementById('view-add').innerHTML = `
+          <div class="card p-4 space-y-3">
+            <h2 class="text-sm font-bold">手動記帳</h2>
+            <!-- 收入 first/left, 支出 second/right per DATA-PLAN -->
+            <div class="grid grid-cols-2 gap-3">
+              <button type="button" id="btn-add-income" class="rounded-2xl py-4 font-bold text-base bg-good-soft flex flex-col items-center justify-center gap-1">
+                <i data-lucide="trending-up" class="w-5 h-5"></i><span>收入</span>
+              </button>
+              <button type="button" id="btn-add-expense" class="rounded-2xl py-4 font-bold text-base bg-danger-soft flex flex-col items-center justify-center gap-1">
+                <i data-lucide="trending-down" class="w-5 h-5"></i><span>支出</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-bold flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>AI 讀取帳單
+              </h2>
+              <button type="button" id="btn-toggle-ai-key" class="text-[11px] font-medium px-2.5 py-1 min-h-0 rounded-lg ${hasKey ? 'bg-good-soft' : 'card-alt'}">
+                ${hasKey ? 'API Key 已設定' : '設定 API Key'}
+              </button>
+            </div>
+
+            ${ui.showAiKeyConfig ? `
+              <div class="card-alt p-3 rounded-xl space-y-2">
+                <p class="text-[11px] text-dim">填入你自己的 Gemini API Key 可直接辨識帳單照片與複雜文字（金鑰僅儲存在此裝置瀏覽器）。未填時仍可使用內建文字解析。</p>
+                <div class="flex gap-2">
+                  <input type="password" id="inp-ai-key" class="field text-xs flex-1" value="${esc(state.settings.geminiApiKey || '')}" placeholder="AIza..." />
+                  <button type="button" id="btn-save-ai-key" class="px-3 rounded-xl text-xs font-semibold btn-accent shrink-0">儲存</button>
+                </div>
+              </div>` : ''}
+
+            <label class="card-alt p-3 rounded-xl border border-dashed border-theme flex items-center justify-between gap-3 cursor-pointer">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="camera" class="w-5 h-5 text-dim shrink-0"></i>
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold truncate">${ui.aiImageBase64 ? '已選擇帳單圖片（點此更換）' : '上傳帳單照片／截圖'}</p>
+                  <p class="text-[11px] text-dim">支援 JPG、PNG，自動壓縮利於辨識</p>
+                </div>
+              </div>
+              <input type="file" id="inp-stmt-photo" accept="image/*" class="hidden" />
+              ${ui.aiImageBase64 ? `<button type="button" id="btn-clear-stmt-photo" class="px-2 py-1 min-h-0 rounded-lg bg-danger-soft text-[11px] font-medium shrink-0">移除</button>` : ''}
+            </label>
+
+            ${ui.aiImageDataUrl ? `<img src="${ui.aiImageDataUrl}" alt="帳單預覽" class="w-full max-h-48 object-contain rounded-xl card-alt" />` : ''}
+
+            <textarea id="stmt-text" rows="4" class="field text-sm" placeholder="或貼上信用卡帳單文字明細，每行一筆，例如：&#10;2026/12/15 統一超商 120&#10;115/12/16 全聯福利中心 650"></textarea>
+
+            <div class="flex items-center gap-2">
+              <select id="stmt-card" class="field text-sm flex-1">
+                <option value="">不預設卡片（於檢查表選擇）</option>
+                ${state.cards.map(c => `<option value="${c.id}">${esc(c.name)}${c.last4 ? ` (${c.last4})` : ''}</option>`).join('')}
+              </select>
+              <button type="button" id="btn-ai-read" class="px-4 rounded-xl text-sm font-semibold btn-accent shrink-0" ${ui.aiLoading ? 'disabled style="opacity:0.6"' : ''}>
+                ${ui.aiLoading ? '辨識中...' : 'AI 讀取帳單'}
+              </button>
+            </div>
+            ${ui.aiError ? `<p class="text-xs text-danger">${esc(ui.aiError)}</p>` : ''}
+          </div>
+
+          ${previewHtml}
+
+          ${drafts.length ? `
+            <div class="space-y-2.5">
+              <h2 class="text-sm font-bold px-1">待確認草稿（${drafts.length}）</h2>
+              ${draftHtml}
+            </div>` : ''}
+        `;
+      }
+
+      // --- RENDER: MONTHLY ---
+      function renderMonthly() {
+        const s = computeMonthStats(ui.monthlyYear, ui.monthlyMonth);
+        const ratio = s.income > 0 ? ((s.expense / s.income) * 100).toFixed(1) : '—';
+        const cardData = computeCardSummaries();
+
+        const filtered = s.txs.filter(t => {
+          if (ui.txFilterType !== 'all' && t.type !== ui.txFilterType) return false;
+          const q = ui.txSearch.trim().toLowerCase();
+          if (q && !`${t.title} ${t.category} ${t.subcategory} ${t.merchant} ${t.note}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        const catEntries = Object.entries(s.byCat).sort((a, b) => b[1] - a[1]);
+
+        document.getElementById('view-monthly').innerHTML = `
+          <div class="flex items-center justify-between card p-2">
+            <button type="button" id="m-prev" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="上個月"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+            <span class="text-sm font-bold num">${ui.monthlyYear}年 ${ui.monthlyMonth + 1}月</span>
+            <button type="button" id="m-next" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="下個月"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="card p-3"><p class="text-[11px] text-dim">收入</p><p class="text-base font-bold num text-good mt-0.5">${fmt(s.income)}</p></div>
+            <div class="card p-3"><p class="text-[11px] text-dim">支出</p><p class="text-base font-bold num text-danger mt-0.5">${fmt(s.expense)}</p></div>
+            <div class="card p-3"><p class="text-[11px] text-dim">支出占收入</p><p class="text-base font-bold num mt-0.5">${ratio === '—' ? '—' : ratio + '%'}</p></div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold">支出趨勢</h2>
+              <div class="flex gap-1 card-alt p-1 rounded-xl">
+                <button type="button" data-exp-mode="daily" class="px-3 py-1 min-h-0 rounded-lg text-xs font-medium ${ui.expTrendMode === 'daily' ? 'btn-accent' : ''}">每日支出</button>
+                <button type="button" data-exp-mode="monthly" class="px-3 py-1 min-h-0 rounded-lg text-xs font-medium ${ui.expTrendMode === 'monthly' ? 'btn-accent' : ''}">每月支出</button>
+              </div>
+            </div>
+            <div class="relative h-56"><canvas id="chart-exp-trend"></canvas></div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold">收入趨勢</h2>
+              <div class="flex gap-1 card-alt p-1 rounded-xl">
+                <button type="button" data-inc-mode="daily" class="px-3 py-1 min-h-0 rounded-lg text-xs font-medium ${ui.incTrendMode === 'daily' ? 'btn-accent' : ''}">每日收入</button>
+                <button type="button" data-inc-mode="monthly" class="px-3 py-1 min-h-0 rounded-lg text-xs font-medium ${ui.incTrendMode === 'monthly' ? 'btn-accent' : ''}">每月收入</button>
+              </div>
+            </div>
+            <div class="relative h-56"><canvas id="chart-inc-trend"></canvas></div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <h2 class="text-sm font-bold">支出分類佔比</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <div class="relative h-52"><canvas id="chart-cat-pie"></canvas></div>
+              <div class="space-y-2 text-xs">
+                ${catEntries.length ? catEntries.map(([name, val], i) => {
+                  const pct = s.expense > 0 ? (val / s.expense) * 100 : 0;
+                  return `<div class="space-y-1">
+                    <div class="flex justify-between"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:${CHART_COLORS[i % CHART_COLORS.length]}"></span>${esc(name)}</span><span class="num font-semibold">${fmt(val)} (${pct.toFixed(1)}%)</span></div>
+                    <div class="h-1.5 rounded-full card-alt overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${CHART_COLORS[i % CHART_COLORS.length]}"></div></div>
+                  </div>`;
+                }).join('') : '<p class="text-dim">本月尚無支出</p>'}
+              </div>
+            </div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-bold">明細（${filtered.length} 筆）</h2>
+              <div class="flex gap-1">
+                ${['all', 'expense', 'income', 'transfer', 'payment'].map(tp => `
+                  <button type="button" data-mfilter="${tp}" class="px-2.5 py-1 min-h-0 rounded-lg text-xs font-medium ${ui.txFilterType === tp ? 'btn-accent' : 'card-alt'}">${tp === 'all' ? '全部' : TYPE_LABELS[tp]}</button>
+                `).join('')}
+              </div>
+            </div>
+            <input type="text" id="m-search" class="field text-sm" placeholder="搜尋名稱、分類、商家、備註..." value="${esc(ui.txSearch)}" />
+            <div class="divide-y divide-[var(--border)]">
+              ${filtered.length ? filtered.map(t => txRowHtml(t, cardData.settlements)).join('') : '<p class="text-xs text-dim py-6 text-center">無符合條件的紀錄</p>'}
+            </div>
+          </div>
+        `;
+
+        // Draw charts
+        drawMonthlyCharts(s, catEntries);
+      }
+
+      function drawMonthlyCharts(s, catEntries) {
+        Object.values(charts).forEach(c => { if (c) c.destroy(); });
+        charts = { expTrend: null, incTrend: null, catPie: null };
+
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
+          (!document.documentElement.getAttribute('data-theme') && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        const textC = dark ? '#9db3a8' : '#5d6f67';
+        const gridC = dark ? 'rgba(157,179,168,0.12)' : 'rgba(93,111,103,0.15)';
+        const accent = dark ? '#2f8f74' : '#0c3b34';
+        const accentSoft = dark ? 'rgba(47,143,116,0.35)' : 'rgba(12,59,52,0.22)';
+
+        const buildSeries = (mode, isInc) => {
+          if (mode === 'daily') {
+            return {
+              labels: Array.from({ length: s.days }, (_, i) => `${i + 1}`),
+              data: isInc ? s.dailyInc : s.dailyExp,
+              colors: Array(s.days).fill(isInc ? '#177245' : '#b3261e'),
+            };
+          }
+          const labels = [], data = [], colors = [];
+          for (let i = 5; i >= 0; i--) {
+            const d = new Date(ui.monthlyYear, ui.monthlyMonth - i, 1);
+            const ms = computeMonthStats(d.getFullYear(), d.getMonth());
+            labels.push(`${d.getMonth() + 1}月`);
+            data.push(isInc ? ms.income : ms.expense);
+            colors.push(i === 0 ? (isInc ? '#177245' : accent) : accentSoft);
+          }
+          return { labels, data, colors };
+        };
+
+        const es = buildSeries(ui.expTrendMode, false);
+        charts.expTrend = new Chart(document.getElementById('chart-exp-trend'), {
+          type: 'bar',
+          data: { labels: es.labels, datasets: [{ data: es.data, backgroundColor: es.colors, borderRadius: 5 }] },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.parsed.y) } } },
+            scales: { x: { grid: { display: false }, ticks: { color: textC } }, y: { grid: { color: gridC }, ticks: { color: textC, callback: v => v >= 1000 ? `${Math.round(v / 1000)}k` : v } } }
+          }
+        });
+
+        const is = buildSeries(ui.incTrendMode, true);
+        charts.incTrend = new Chart(document.getElementById('chart-inc-trend'), {
+          type: 'bar',
+          data: { labels: is.labels, datasets: [{ data: is.data, backgroundColor: is.colors, borderRadius: 5 }] },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.parsed.y) } } },
+            scales: { x: { grid: { display: false }, ticks: { color: textC } }, y: { grid: { color: gridC }, ticks: { color: textC, callback: v => v >= 1000 ? `${Math.round(v / 1000)}k` : v } } }
+          }
+        });
+
+        if (catEntries.length) {
+          charts.catPie = new Chart(document.getElementById('chart-cat-pie'), {
+            type: 'doughnut',
+            data: {
+              labels: catEntries.map(x => x[0]),
+              datasets: [{ data: catEntries.map(x => x[1]), backgroundColor: catEntries.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]), borderWidth: 2, borderColor: dark ? '#16211c' : '#fff' }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.label}: ${fmt(c.parsed)}` } } } }
+          });
+        }
+      }
+
+      // --- RENDER: SETTINGS ---
+      function renderSettings() {
+        const cashList = sortByOrder(state.cashAccounts, state.accountOrder.cash);
+        const bankList = sortByOrder(state.banks, state.accountOrder.banks);
+        const epayList = sortByOrder(state.epayAccounts, state.accountOrder.epay);
+        const topCats = state.categories.filter(c => !c.parent_id);
+
+        const rowControls = (group, id, removeKey, label) => `
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-move="${group}:${id}:-1" class="w-10 h-10 rounded-lg card-alt flex items-center justify-center" aria-label="上移"><i data-lucide="arrow-up" class="w-4 h-4"></i></button>
+            <button type="button" data-move="${group}:${id}:1" class="w-10 h-10 rounded-lg card-alt flex items-center justify-center" aria-label="下移"><i data-lucide="arrow-down" class="w-4 h-4"></i></button>
+            <button type="button" data-ask-remove="${removeKey}" class="w-10 h-10 rounded-lg bg-danger-soft flex items-center justify-center" aria-label="移除 ${esc(label)}"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>`;
+
+        const confirmBar = (removeKey, impactText, execAttr) => ui.pendingRemove === removeKey ? `
+          <div class="mt-2 p-2.5 rounded-xl bg-danger-soft text-xs flex items-center justify-between gap-2">
+            <span>${impactText}</span>
+            <div class="flex gap-1.5 shrink-0">
+              <button type="button" data-cancel-remove="1" class="px-2.5 py-1 min-h-0 rounded-lg card font-medium">取消</button>
+              <button type="button" ${execAttr} class="px-2.5 py-1 min-h-0 rounded-lg text-white font-semibold" style="background:var(--danger)">確認移除</button>
+            </div>
+          </div>` : '';
+
+        document.getElementById('view-settings').innerHTML = `
+          <!-- Appearance -->
+          <div class="card p-4 space-y-3">
+            <h2 class="text-sm font-bold">外觀設定</h2>
+            <div class="grid grid-cols-3 gap-2">
+              ${['auto', 'light', 'dark'].map(th => `
+                <button type="button" data-set-theme="${th}" class="rounded-xl text-xs font-medium ${state.settings.appearance.theme === th ? 'btn-accent' : 'card-alt'}">${th === 'auto' ? '跟隨系統' : (th === 'light' ? '淺色' : '深色')}</button>
+              `).join('')}
+            </div>
+            <label class="flex items-center justify-between text-sm py-1">
+              <span>隱藏金額</span>
+              <input type="checkbox" id="chk-hide-amt" class="w-5 h-5" ${state.settings.appearance.hideAmounts ? 'checked' : ''} />
+            </label>
+          </div>
+
+          <!-- PIN Lock -->
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold">App 鎖定（4 位數 PIN）</h2>
+              <input type="checkbox" id="chk-lock" class="w-5 h-5" ${state.settings.lock.enabled ? 'checked' : ''} />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input type="password" inputmode="numeric" maxlength="4" id="pin-new-1" class="field text-sm" placeholder="新 PIN（4 位數）" />
+              <input type="password" inputmode="numeric" maxlength="4" id="pin-new-2" class="field text-sm" placeholder="再次輸入 PIN" />
+            </div>
+            <button type="button" id="btn-set-pin" class="w-full rounded-xl text-xs font-semibold btn-accent-soft">設定 / 更新 PIN 碼</button>
+          </div>
+
+          <!-- Add Account Menu -->
+          <div class="card p-4 space-y-3">
+            <button type="button" id="btn-toggle-add-acc" class="w-full flex items-center justify-between text-sm font-bold">
+              <span>新增帳戶</span>
+              <i data-lucide="${ui.expandedAddAccount ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+            </button>
+            ${ui.expandedAddAccount ? `
+              <div class="space-y-2.5 pt-2 border-t border-theme">
+                <select id="sel-add-acc-kind" class="field text-sm">
+                  <option value="">請選擇新增類型</option>
+                  <option value="cash" ${ui.addAccountKind === 'cash' ? 'selected' : ''}>新增現金子項目</option>
+                  <option value="bank" ${ui.addAccountKind === 'bank' ? 'selected' : ''}>新增銀行</option>
+                  <option value="epay" ${ui.addAccountKind === 'epay' ? 'selected' : ''}>新增電子支付帳戶</option>
+                  <option value="deposit" ${ui.addAccountKind === 'deposit' ? 'selected' : ''}>新增銀行帳戶</option>
+                  <option value="card" ${ui.addAccountKind === 'card' ? 'selected' : ''}>新增信用卡</option>
+                </select>
+                ${(ui.addAccountKind === 'deposit' || ui.addAccountKind === 'card') ? `
+                  <select id="sel-add-acc-bank" class="field text-sm">
+                    <option value="">請選擇所屬銀行</option>
+                    ${bankList.map(b => `<option value="${b.id}" ${String(b.id) === ui.addAccountBankId ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+                  </select>` : ''}
+                ${ui.addAccountKind && ((ui.addAccountKind !== 'deposit' && ui.addAccountKind !== 'card') || ui.addAccountBankId) ? `
+                  <input type="text" id="inp-new-acc-name" class="field text-sm" placeholder="名稱" />
+                  ${(ui.addAccountKind === 'cash' || ui.addAccountKind === 'epay' || ui.addAccountKind === 'deposit') ? `<input type="number" id="inp-new-acc-bal" class="field text-sm" placeholder="目前餘額（TWD）" />` : ''}
+                  ${(ui.addAccountKind === 'deposit' || ui.addAccountKind === 'card') ? `<input type="text" maxlength="4" id="inp-new-acc-last4" class="field text-sm" placeholder="末四碼（選填）" />` : ''}
+                  ${ui.addAccountKind === 'card' ? `
+                    <div class="grid grid-cols-2 gap-2">
+                      <input type="number" id="inp-new-card-stmt" class="field text-sm" placeholder="結帳日 (1-31)" />
+                      <input type="number" id="inp-new-card-due" class="field text-sm" placeholder="繳款日 (1-31)" />
+                    </div>` : ''}
+                  <button type="button" id="btn-create-account" class="w-full rounded-xl text-sm font-semibold btn-accent">新增</button>
+                ` : ''}
+              </div>` : ''}
+          </div>
+
+          <!-- 現金設定 -->
+          <div class="card p-4 space-y-2">
+            <button type="button" id="btn-toggle-cash-set" class="w-full flex items-center justify-between text-sm font-bold">
+              <span>現金設定（${cashList.length}）</span>
+              <i data-lucide="${ui.expandedCash ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+            </button>
+            ${ui.expandedCash ? `<div class="pt-2 border-t border-theme space-y-2">
+              ${cashList.map(a => `
+                <div class="card-alt p-2.5 rounded-xl">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold truncate">${esc(a.name)}</p>
+                      <p class="text-xs text-dim num">${fmt(a.balance)}</p>
+                    </div>
+                    ${rowControls('cash', a.id, `cash:${a.id}`, a.name)}
+                  </div>
+                  ${confirmBar(`cash:${a.id}`, '餘額不計入資產總額，交易紀錄保留。', `data-exec-remove="cash:${a.id}"`)}
+                </div>`).join('')}
+            </div>` : ''}
+          </div>
+
+          <!-- 銀行設定（比照現金設定收合） -->
+          <div class="card p-4 space-y-2">
+            <button type="button" id="btn-toggle-banks-set" class="w-full flex items-center justify-between text-sm font-bold">
+              <span>銀行設定（${bankList.length} 家）</span>
+              <i data-lucide="${ui.expandedBanks ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+            </button>
+            ${ui.expandedBanks ? `<div class="pt-2 border-t border-theme space-y-2">
+              ${bankList.map(b => {
+                const isOpen = !!ui.expandedBankIds[b.id];
+                const deps = sortByOrder(state.depositAccounts.filter(a => a.bank_id === b.id), state.accountOrder.deposits);
+                const cards = sortByOrder(state.cards.filter(c => c.bank_id === b.id), state.accountOrder.cards);
+                return `
+                  <div class="card-alt p-2.5 rounded-xl space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <button type="button" data-toggle-bank="${b.id}" class="flex-1 text-left min-w-0">
+                        <span class="text-sm font-semibold">${esc(b.name)}</span>
+                        <span class="text-xs text-dim ml-1">${deps.length} 帳戶 / ${cards.length} 卡</span>
+                      </button>
+                      ${rowControls('banks', b.id, `bank:${b.id}`, b.name)}
+                    </div>
+                    ${confirmBar(`bank:${b.id}`, '將移除此銀行與其帳戶、信用卡，交易紀錄保留。', `data-exec-remove="bank:${b.id}"`)}
+                    ${isOpen ? `
+                      <div class="pl-2 pt-2 border-t border-theme space-y-1.5">
+                        ${deps.map(a => `
+                          <div>
+                            <div class="flex items-center justify-between gap-2 text-xs">
+                              <span class="truncate">帳戶：${esc(a.name)} (${fmt(a.balance)})</span>
+                              ${rowControls('deposits', a.id, `dep:${a.id}`, a.name)}
+                            </div>
+                            ${confirmBar(`dep:${a.id}`, '餘額不計入資產總額，交易紀錄保留。', `data-exec-remove="dep:${a.id}"`)}
+                          </div>`).join('')}
+                        ${cards.map(c => `
+                          <div>
+                            <div class="flex items-center justify-between gap-2 text-xs">
+                              <span class="truncate">信用卡：${esc(c.name)}</span>
+                              ${rowControls('cards', c.id, `card:${c.id}`, c.name)}
+                            </div>
+                            ${confirmBar(`card:${c.id}`, '未繳金額不計入資產總額，交易紀錄保留。', `data-exec-remove="card:${c.id}"`)}
+                          </div>`).join('')}
+                      </div>` : ''}
+                  </div>`;
+              }).join('')}
+            </div>` : ''}
+          </div>
+
+          <!-- 電子支付設定 -->
+          <div class="card p-4 space-y-2">
+            <button type="button" id="btn-toggle-epay-set" class="w-full flex items-center justify-between text-sm font-bold">
+              <span>電子支付設定（${epayList.length}）</span>
+              <i data-lucide="${ui.expandedEpay ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+            </button>
+            ${ui.expandedEpay ? `<div class="pt-2 border-t border-theme space-y-2">
+              ${epayList.map(a => `
+                <div class="card-alt p-2.5 rounded-xl">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold truncate">${esc(a.name)}</p>
+                      <p class="text-xs text-dim num">${fmt(a.balance)}</p>
+                    </div>
+                    ${rowControls('epay', a.id, `epay:${a.id}`, a.name)}
+                  </div>
+                  ${confirmBar(`epay:${a.id}`, '餘額不計入資產總額，交易紀錄保留。', `data-exec-remove="epay:${a.id}"`)}
+                </div>`).join('')}
+            </div>` : ''}
+          </div>
+
+          <!-- 定期項目 -->
+          <div class="card p-4 space-y-2">
+            <button type="button" id="btn-toggle-rec" class="w-full flex items-center justify-between text-sm font-bold">
+              <span>定期項目（${state.recurringItems.length}）</span>
+              <i data-lucide="${ui.expandedRecurring ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+            </button>
+            ${ui.expandedRecurring ? `<div class="pt-2 border-t border-theme space-y-2">
+              ${state.recurringItems.map(r => `
+                <div class="card-alt p-2.5 rounded-xl flex items-center justify-between text-xs">
+                  <div>
+                    <p class="font-semibold">${esc(r.title)} · ${fmt(r.amount)}</p>
+                    <p class="text-dim">${r.type === 'income' ? '預計收入' : '支出草稿'} · 下次 ${esc(r.next_date)}</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full ${r.active ? 'bg-good-soft' : 'card'}">${r.active ? '啟用' : '停用'}</span>
+                </div>`).join('')}
+            </div>` : ''}
+          </div>
+
+          <!-- 分類管理 -->
+          <div class="card p-4 space-y-2">
+            <button type="button" id="btn-toggle-cats" class="w-full flex items-center justify-between text-sm font-bold">
+              <span>分類管理（${topCats.length} 大類）</span>
+              <i data-lucide="${ui.expandedCats ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+            </button>
+            ${ui.expandedCats ? `<div class="pt-2 border-t border-theme flex flex-wrap gap-1.5">
+              ${topCats.map(c => `<span class="text-xs px-2.5 py-1 rounded-lg card-alt">${esc(c.name)}</span>`).join('')}
+            </div>` : ''}
+          </div>
+
+          <!-- 備份、復原與 PWA -->
+          <div class="card p-4 space-y-2.5">
+            <h2 class="text-sm font-bold">備份與 PWA 部署</h2>
+            ${state.lastDeleted ? `<button type="button" id="btn-restore-deleted" class="w-full rounded-xl text-xs font-semibold bg-warn-soft">復原上次刪除：${esc(state.lastDeleted.label || '')}</button>` : ''}
+            <button type="button" id="btn-pwa-install" class="hidden w-full rounded-xl text-sm font-semibold btn-accent">安裝「記帳」到主畫面</button>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="btn-export-csv" class="rounded-xl text-xs font-medium card-alt">匯出 CSV</button>
+              <button type="button" id="btn-export-json" class="rounded-xl text-xs font-medium card-alt">匯出 JSON 備份</button>
+              <label class="rounded-xl text-xs font-medium card-alt flex items-center justify-center cursor-pointer min-h-[2.75rem]">
+                匯入 JSON 備份
+                <input type="file" id="inp-import-json" accept="application/json" class="hidden" />
+              </label>
+              <button type="button" id="btn-reset-seed" class="rounded-xl text-xs font-medium card-alt">清空並重設為空白</button>
+              <button type="button" id="btn-dl-manifest" class="rounded-xl text-xs font-medium card-alt">下載 manifest.json</button>
+              <button type="button" id="btn-dl-sw" class="rounded-xl text-xs font-medium card-alt">下載 sw.js</button>
+            </div>
+          </div>
+        `;
+      }
+
+      // --- TX MODAL ---
+      function openTxModal(txObj, mode = 'new') {
+        ui.editingTx = clone(txObj);
+        ui.editingTx._isNew = mode === 'new';
+        document.getElementById('tx-modal-title').textContent = mode === 'new' ? '新增紀錄' : (txObj.status === 'draft' ? '補細節並入帳' : '編輯紀錄');
+        document.getElementById('btn-save-tx').textContent = txObj.status === 'draft' ? '確認入帳' : '儲存';
+        document.getElementById('btn-delete-tx').classList.toggle('hidden', mode === 'new');
+        document.getElementById('tx-form-error').classList.add('hidden');
+        renderTxModalBody();
+        document.getElementById('tx-modal').classList.remove('hidden');
+      }
+
+      function renderTxModalBody() {
+        const t = ui.editingTx;
+        if (!t) return;
+        const topCats = state.categories.filter(c => !c.parent_id && c.active);
+        const curTopCat = topCats.find(c => c.name === t.category);
+        const subCats = curTopCat ? state.categories.filter(c => c.parent_id === curTopCat.id && c.active) : [];
+
+        const isSplit = Array.isArray(t.splits) && t.splits.length >= 2;
+        const splitSum = isSplit ? t.splits.reduce((s, sp) => s + (Number(sp.amount) || 0), 0) : 0;
+        const diff = (Number(t.amount) || 0) - splitSum;
+
+        // Account selector options
+        const cashOpts = state.cashAccounts.map(a => `<option value="cash:${a.id}" ${t.cash_account_id === a.id ? 'selected' : ''}>現金：${esc(a.name)}</option>`).join('');
+        const depOpts = state.depositAccounts.map(a => `<option value="dep:${a.id}" ${t.deposit_account_id === a.id ? 'selected' : ''}>帳戶：${esc(a.name)}${a.last4 ? ` (${a.last4})` : ''}</option>`).join('');
+        const epayOpts = state.epayAccounts.map(a => `<option value="epay:${a.id}" ${t.epay_account_id === a.id ? 'selected' : ''}>電支：${esc(a.name)}</option>`).join('');
+        const cardOpts = state.cards.map(c => `<option value="card:${c.id}" ${t.card_id === c.id ? 'selected' : ''}>信用卡：${esc(c.name)}</option>`).join('');
+
+        // Layout strictly follows DATA-PLAN: 金額 first (full row), 名稱／品項 second (full row), 分類+子分類 side by side, 商家+日期 side by side, NO time field, NO tags field!
+        document.getElementById('tx-modal-body').innerHTML = `
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">類型</label>
+            <select id="f-type" class="field text-sm">
+              ${['expense', 'income', 'transfer', 'payment', 'refund', 'cashback'].map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">付款方式</label>
+            <div class="grid grid-cols-5 gap-1">
+              ${METHOD_ORDER.map(m => `<button type="button" data-f-method="${m}" class="py-2 rounded-xl text-xs font-medium ${t.method === m ? 'btn-accent' : 'card-alt'}">${METHOD_LABELS[m]}</button>`).join('')}
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">金額（TWD）</label>
+            <input type="number" id="f-amount" inputmode="numeric" class="field text-xl font-bold num" value="${t.amount || ''}" placeholder="0" />
+          </div>
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">名稱／品項</label>
+            <input type="text" id="f-title" class="field text-sm" value="${esc(t.title || '')}" placeholder="例如：午餐便當" />
+          </div>
+
+          ${(t.method === 'transfer' || t.method === 'deposit' || t.type === 'transfer' || t.type === 'payment') ? `
+            <div class="space-y-2.5 p-3 rounded-xl card-alt">
+              <div>
+                <label class="text-xs font-medium text-dim block mb-1">轉出／扣款帳戶</label>
+                <select id="f-src-acc" class="field text-sm">
+                  <option value="">請選擇帳戶</option>
+                  ${depOpts}${cashOpts}${epayOpts}
+                </select>
+              </div>
+              ${(t.method !== 'transfer' && (t.method === 'deposit' || t.type === 'transfer' || t.type === 'payment')) ? `
+                <div>
+                  <label class="text-xs font-medium text-dim block mb-1">轉入帳戶／繳卡費銀行</label>
+                  <select id="f-dest-acc" class="field text-sm">
+                    <option value="">無（一般收入／支出）</option>
+                    ${state.banks.filter(b => state.cards.some(c => c.bank_id === b.id)).map(b => `<option value="bank:${b.id}" ${t.transfer_to_name === b.name ? 'selected' : ''}>繳卡費：${esc(b.name)}</option>`).join('')}
+                    ${state.depositAccounts.map(a => `<option value="dep:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>帳戶：${esc(a.name)}</option>`).join('')}
+                    ${state.cashAccounts.map(a => `<option value="cash:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>現金：${esc(a.name)}</option>`).join('')}
+                    ${state.epayAccounts.map(a => `<option value="epay:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>電支：${esc(a.name)}</option>`).join('')}
+                  </select>
+                </div>` : ''}
+              <div>
+                <label class="text-xs font-medium text-dim block mb-1">手續費（選填）</label>
+                <input type="number" id="f-fee" inputmode="numeric" class="field text-sm num" value="${t.fee || ''}" placeholder="0" />
+              </div>
+            </div>
+          ` : `
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">${t.method === 'card' ? '信用卡' : (t.method === 'cash' ? '現金帳戶' : '電子支付帳戶')}</label>
+              <select id="f-src-acc" class="field text-sm">
+                ${t.method === 'card' ? `<option value="">請選擇信用卡</option>${cardOpts}` : (t.method === 'cash' ? cashOpts : epayOpts)}
+              </select>
+            </div>
+          `}
+
+          ${t.method === 'card' && t.type === 'expense' ? `
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">分期期數（1 為不分期）</label>
+              <input type="number" id="f-inst" min="1" max="36" class="field text-sm num" value="${t.installment_months || 1}" />
+              ${(t.installment_months || 1) > 1 ? `<p class="text-[11px] text-dim mt-1 num">每期約 ${fmt(Math.floor((Number(t.amount) || 0) / t.installment_months))}（首期含尾差）</p>` : ''}
+            </div>` : ''}
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">分類</label>
+              <select id="f-cat" class="field text-sm">
+                <option value="未分類">未分類</option>
+                ${topCats.map(c => `<option value="${esc(c.name)}" ${t.category === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">子分類</label>
+              <select id="f-subcat" class="field text-sm">
+                <option value="">無</option>
+                ${subCats.map(c => `<option value="${esc(c.name)}" ${t.subcategory === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">商家</label>
+              <input type="text" id="f-merchant" class="field text-sm" value="${esc(t.merchant || '')}" />
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">日期</label>
+              <input type="date" id="f-date" class="field text-sm" value="${esc(t.date || todayStr)}" />
+            </div>
+          </div>
+
+          ${(t.type === 'expense' || t.type === 'income') ? `
+            <div class="p-3 rounded-xl card-alt space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">拆分多分類</span>
+                <button type="button" id="btn-toggle-split" class="text-xs font-semibold px-2.5 py-1 min-h-0 rounded-lg btn-accent-soft">${isSplit ? '取消拆分' : '啟用拆分'}</button>
+              </div>
+              ${isSplit ? `
+                <div class="space-y-2">
+                  ${t.splits.map((sp, i) => `
+                    <div class="flex items-center gap-1.5">
+                      <select data-sp-cat="${i}" class="field text-xs flex-1">
+                        ${topCats.map(c => `<option value="${esc(c.name)}" ${sp.category === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+                      </select>
+                      <input type="number" data-sp-amt="${i}" class="field text-xs num w-24" value="${sp.amount || ''}" placeholder="金額" />
+                      ${t.splits.length > 2 ? `<button type="button" data-sp-del="${i}" class="w-9 h-9 rounded-lg bg-danger-soft shrink-0">✕</button>` : ''}
+                    </div>`).join('')}
+                  <div class="flex items-center justify-between text-xs num">
+                    <button type="button" id="btn-add-split" class="text-xs font-semibold px-2.5 py-1 min-h-0 rounded-lg card">+ 新增一列</button>
+                    <span class="${diff === 0 ? 'text-good font-semibold' : 'text-danger font-semibold'}">
+                      合計 ${fmt(splitSum)} / ${fmt(t.amount || 0)} ${diff === 0 ? '✓' : (diff > 0 ? `(還差 ${fmt(diff)})` : `(超出 ${fmt(-diff)})`)}
+                    </span>
+                  </div>
+                </div>` : ''}
+            </div>` : ''}
+
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">備註</label>
+            <input type="text" id="f-note" class="field text-sm" value="${esc(t.note || '')}" />
+          </div>
+        `;
+      }
+
+      function syncTxFormInputs() {
+        const t = ui.editingTx;
+        if (!t) return;
+        const g = id => document.getElementById(id);
+        if (g('f-amount')) t.amount = Number(g('f-amount').value) || 0;
+        if (g('f-title')) t.title = g('f-title').value;
+        if (g('f-cat')) t.category = g('f-cat').value;
+        if (g('f-subcat')) t.subcategory = g('f-subcat').value;
+        if (g('f-merchant')) t.merchant = g('f-merchant').value;
+        if (g('f-date')) t.date = g('f-date').value;
+        if (g('f-note')) t.note = g('f-note').value;
+        if (g('f-fee')) t.fee = Number(g('f-fee').value) || 0;
+        if (g('f-inst')) t.installment_months = Math.max(1, parseInt(g('f-inst').value, 10) || 1);
+        if (g('f-src-acc')) {
+          const val = g('f-src-acc').value;
+          t.cash_account_id = null; t.deposit_account_id = null; t.epay_account_id = null; t.card_id = null;
+          if (val.startsWith('cash:')) { t.cash_account_id = +val.slice(5); t.account_name = state.cashAccounts.find(a => a.id === t.cash_account_id)?.name || ''; }
+          else if (val.startsWith('dep:')) { t.deposit_account_id = +val.slice(4); const a = state.depositAccounts.find(x => x.id === t.deposit_account_id); t.account_name = a ? `${a.name}${a.last4 ? `（${a.last4}）` : ''}` : ''; }
+          else if (val.startsWith('epay:')) { t.epay_account_id = +val.slice(5); t.account_name = state.epayAccounts.find(a => a.id === t.epay_account_id)?.name || ''; }
+          else if (val.startsWith('card:')) { t.card_id = +val.slice(5); t.account_name = state.cards.find(a => a.id === t.card_id)?.name || ''; }
+        }
+        if (g('f-dest-acc')) {
+          const dv = g('f-dest-acc').value;
+          t.transfer_to_name = '';
+          if (dv.startsWith('bank:')) { t.transfer_to_name = state.banks.find(b => b.id === +dv.slice(5))?.name || ''; t.type = 'payment'; }
+          else if (dv.startsWith('dep:')) { t.transfer_to_name = state.depositAccounts.find(a => a.id === +dv.slice(4))?.name || ''; }
+          else if (dv.startsWith('cash:')) { t.transfer_to_name = state.cashAccounts.find(a => a.id === +dv.slice(5))?.name || ''; }
+          else if (dv.startsWith('epay:')) { t.transfer_to_name = state.epayAccounts.find(a => a.id === +dv.slice(5))?.name || ''; }
+        }
+      }
+
+      // --- PAY CARD MODAL (繳卡費 — NO note field) ---
+      function openPayModal(bankId) {
+        const cardData = computeCardSummaries();
+        const bInfo = cardData.byBank[bankId];
+        const hasCards = bInfo && bInfo.cards.length > 0;
+        ui.payCtx = { bankId, hasCards, unpaid: bInfo ? bInfo.unpaid : 0, bankName: bInfo ? bInfo.bank.name : '' };
+        document.getElementById('pay-modal-title').textContent = hasCards ? '繳卡費' : '轉帳';
+        document.getElementById('pay-form-error').classList.add('hidden');
+
+        const depOpts = state.depositAccounts.map(a => `<option value="dep:${a.id}">${esc(a.name)}${a.last4 ? ` (${a.last4})` : ''} · ${fmt(a.balance)}</option>`).join('');
+        const cashOpts = state.cashAccounts.map(a => `<option value="cash:${a.id}">現金：${esc(a.name)} · ${fmt(a.balance)}</option>`).join('');
+        const epayOpts = state.epayAccounts.map(a => `<option value="epay:${a.id}">電支：${esc(a.name)} · ${fmt(a.balance)}</option>`).join('');
+
+        document.getElementById('pay-modal-body').innerHTML = `
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">對象</label>
+            <div class="field text-sm font-semibold">${hasCards ? `繳卡費：${esc(ui.payCtx.bankName)}（目前消費金額 ${fmt(ui.payCtx.unpaid)}）` : '對外轉帳'}</div>
+          </div>
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">扣款帳戶</label>
+            <select id="p-src" class="field text-sm">${depOpts}${cashOpts}${epayOpts}</select>
+          </div>
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">金額（TWD）</label>
+            <input type="number" id="p-amount" inputmode="numeric" class="field text-xl font-bold num" value="${hasCards && ui.payCtx.unpaid > 0 ? ui.payCtx.unpaid : ''}" placeholder="0" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">手續費</label>
+              <input type="number" id="p-fee" inputmode="numeric" class="field text-sm num" placeholder="0" />
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">日期</label>
+              <input type="date" id="p-date" class="field text-sm" value="${todayStr}" />
+            </div>
+          </div>
+        `;
+        document.getElementById('pay-modal').classList.remove('hidden');
+      }
+
+      // --- PIN LOCK (salted SHA-256) ---
+      async function sha256Hex(str) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      async function verifyPin(pin) {
+        if (!state.lockHash || !state.lockHash.includes(':')) return false;
+        const [salt, hash] = state.lockHash.split(':');
+        const computed = await sha256Hex(`${salt}:${pin}`);
+        return computed === hash;
+      }
+
+      function renderPinDots() {
+        const dots = document.querySelectorAll('#pin-dots span');
+        dots.forEach((d, i) => {
+          d.style.background = i < ui.pinInput.length ? 'var(--accent)' : 'transparent';
+          d.style.borderColor = i < ui.pinInput.length ? 'var(--accent)' : 'var(--border)';
+        });
+      }
+
+      // --- Download Helpers ---
+      function downloadFile(name, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function getManifest() {
+        const icon = document.getElementById('app-favicon').href;
+        return {
+          name: '記帳 — 個人資產與帳務 PWA',
+          short_name: '記帳',
+          start_url: './',
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#edf2f0',
+          theme_color: '#0c3b34',
+          lang: 'zh-Hant',
+          icons: [
+            { src: icon, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+            { src: icon, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+      }
+
+      function getSwCode() {
+        return `const CACHE='tanji-pwa-v1';const ASSETS=['./','./index.html','./manifest.json'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{if(res&&res.status===200){const cp=res.clone();caches.open(CACHE).then(c=>c.put(e.request,cp));}return res;}).catch(()=>caches.match('./'))));});`;
+      }
+
+      // --- Render All ---
+      function renderAll() {
+        applyTheme();
+        const draftsCount = state.transactions.filter(t => t.status === 'draft').length;
+        const badge = document.getElementById('draft-badge');
+        badge.textContent = draftsCount;
+        badge.classList.toggle('hidden', draftsCount === 0);
+
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const act = b.dataset.tab === ui.tab;
+          b.style.color = act ? 'var(--accent)' : 'var(--dim)';
+          b.classList.toggle('font-bold', act);
+        });
+
+        ['overview', 'accounts', 'add', 'monthly', 'settings'].forEach(k => {
+          document.getElementById('view-' + k).classList.toggle('hidden', ui.tab !== k);
+        });
+
+        if (ui.tab === 'overview') renderOverview();
+        else if (ui.tab === 'accounts') renderAccounts();
+        else if (ui.tab === 'add') renderAdd();
+        else if (ui.tab === 'monthly') renderMonthly();
+        else if (ui.tab === 'settings') renderSettings();
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // --- Event Delegation ---
+      document.addEventListener('click', (e) => {
+        const t = e.target;
+
+        // Tabs
+        const tabBtn = t.closest('[data-tab]');
+        if (tabBtn) { if (tabBtn.dataset.tab !== 'accounts') ui.accountDetail = null; ui.tab = tabBtn.dataset.tab; renderAll(); return; }
+
+        // Theme quick toggle
+        if (t.closest('#btn-theme-quick')) {
+          const cur = state.settings.appearance.theme;
+          state.settings.appearance.theme = cur === 'dark' ? 'light' : 'dark';
+          saveState(); renderAll(); return;
+        }
+        if (t.closest('#btn-toggle-hide')) {
+          state.settings.appearance.hideAmounts = !state.settings.appearance.hideAmounts;
+          saveState(); renderAll(); return;
+        }
+
+        // Overview actions
+        const expOv = t.closest('[data-expand-ov]');
+        if (expOv) {
+          const k = expOv.dataset.expandOv;
+          ui.overviewExpand = ui.overviewExpand === k ? null : k;
+          renderOverview(); return;
+        }
+        if (t.closest('#cal-prev')) { ui.calMonth--; if (ui.calMonth < 0) { ui.calMonth = 11; ui.calYear--; } renderAll(); return; }
+        if (t.closest('#cal-next')) { ui.calMonth++; if (ui.calMonth > 11) { ui.calMonth = 0; ui.calYear++; } renderAll(); return; }
+        const calBtn = t.closest('[data-cal-date]');
+        if (calBtn) {
+          ui.selectedDate = calBtn.dataset.calDate;
+          renderAll();
+          document.getElementById('cal-day-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          return;
+        }
+        const qAddDate = t.closest('[data-quick-add-date]');
+        if (qAddDate) {
+          const defCash = state.cashAccounts[0];
+          openTxModal({ id: nextId(state.transactions), date: qAddDate.dataset.quickAddDate, type: 'expense', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '飲食', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          return;
+        }
+
+        // Accounts quick add
+        const addCash = t.closest('[data-add-cash]');
+        if (addCash) {
+          const a = state.cashAccounts.find(x => x.id === +addCash.dataset.addCash);
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'cash', cash_account_id: a.id, account_name: a.name, category: '飲食', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          return;
+        }
+        const addEpay = t.closest('[data-add-epay]');
+        if (addEpay) {
+          const a = state.epayAccounts.find(x => x.id === +addEpay.dataset.addEpay);
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'epay', epay_account_id: a.id, account_name: a.name, category: '飲食', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          return;
+        }
+        const addDep = t.closest('[data-add-dep]');
+        if (addDep) {
+          const a = state.depositAccounts.find(x => x.id === +addDep.dataset.addDep);
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'deposit', deposit_account_id: a.id, account_name: `${a.name}${a.last4 ? `（${a.last4}）` : ''}`, category: '其他', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          return;
+        }
+        // Accounts second-level navigation
+        const openAccBtn = t.closest('[data-open-acc]');
+        if (openAccBtn) {
+          const [kind, idStr] = openAccBtn.dataset.openAcc.split(':');
+          ui.accountDetail = { kind, id: +idStr };
+          renderAll();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        const accPerBtn = t.closest('[data-acc-period]');
+        if (accPerBtn) {
+          ui.accPeriod = accPerBtn.dataset.accPeriod;
+          renderAccounts();
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+        if (t.closest('#btn-acc-back')) {
+          ui.accountDetail = null;
+          renderAll();
+          return;
+        }
+        const addCard = t.closest('[data-add-card]');
+        if (addCard) {
+          const c = state.cards.find(x => x.id === +addCard.dataset.addCard);
+          if (c) openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'card', card_id: c.id, account_name: c.name, category: '其他', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          return;
+        }
+
+        const payBankBtn = t.closest('[data-open-pay-bank]');
+        if (payBankBtn) { openPayModal(+payBankBtn.dataset.openPayBank); return; }
+
+        // Add page buttons (default to 現金!)
+        if (t.closest('#btn-add-income')) {
+          const defCash = state.cashAccounts[0];
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'income', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '薪資', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          return;
+        }
+        if (t.closest('#btn-add-expense')) {
+          const defCash = state.cashAccounts[0];
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '飲食', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          return;
+        }
+
+        // AI Statement Reader & Batch Review
+        if (t.closest('#btn-toggle-ai-key')) { ui.showAiKeyConfig = !ui.showAiKeyConfig; renderAdd(); return; }
+        if (t.closest('#btn-save-ai-key')) {
+          state.settings.geminiApiKey = (document.getElementById('inp-ai-key')?.value || '').trim();
+          saveState(); ui.showAiKeyConfig = false; toast('已儲存 API Key'); renderAdd(); return;
+        }
+        if (t.closest('#btn-clear-stmt-photo')) {
+          e.preventDefault(); e.stopPropagation();
+          ui.aiImageDataUrl = ''; ui.aiImageBase64 = ''; renderAdd(); return;
+        }
+        if (t.closest('#btn-ai-read')) { runAiStatementRead(); return; }
+        if (t.closest('#btn-ai-check-all')) { ui.aiPreview.forEach(x => x.checked = true); renderAdd(); return; }
+        if (t.closest('#btn-ai-uncheck-all')) { ui.aiPreview.forEach(x => x.checked = false); renderAdd(); return; }
+        if (t.closest('#btn-ai-clear-preview')) { ui.aiPreview = []; renderAdd(); return; }
+
+        if (t.closest('#btn-ai-import-now') || t.closest('#btn-ai-save-drafts')) {
+          const asDraft = !!t.closest('#btn-ai-save-drafts');
+          const picked = ui.aiPreview.filter(x => x.checked);
+          if (!picked.length) { toast('請至少勾選一筆紀錄'); return; }
+          picked.forEach(it => {
+            const card = it.card_id ? state.cards.find(c => c.id === it.card_id) : null;
+            const tx = {
+              id: nextId(state.transactions),
+              date: it.date || todayStr,
+              title: it.title || '帳單消費',
+              amount: Math.max(1, Math.round(Number(it.amount) || 0)),
+              fee: 0,
+              type: 'expense',
+              method: 'card',
+              card_id: card ? card.id : null,
+              deposit_account_id: null,
+              epay_account_id: null,
+              cash_account_id: null,
+              account_name: card ? card.name : '',
+              transfer_to_name: '',
+              category: it.category || '其他',
+              subcategory: '',
+              merchant: it.title || '',
+              note: asDraft ? 'AI 帳單辨識草稿' : 'AI 帳單匯入',
+              tags: '',
+              status: asDraft ? 'draft' : 'confirmed',
+              source: 'statement',
+              billing_status: 'billed',
+              installment_months: 1,
+              installment_billed: [],
+              splits: [],
+              created_at: Date.now()
+            };
+            state.transactions.unshift(tx);
+            if (!asDraft) applyTxEffects(tx, 1);
+          });
+          ui.aiPreview = [];
+          ui.aiImageDataUrl = '';
+          ui.aiImageBase64 = '';
+          saveState();
+          toast(asDraft ? `已存為 ${picked.length} 筆待確認草稿` : `已成功匯入 ${picked.length} 筆紀錄`);
+          renderAll();
+          return;
+        }
+
+        // Draft confirm / ignore
+        const confDraft = t.closest('[data-confirm-draft]');
+        if (confDraft) {
+          const tx = state.transactions.find(x => x.id === +confDraft.dataset.confirmDraft);
+          if (tx) { tx.status = 'confirmed'; applyTxEffects(tx, 1); saveState(); toast('已入帳'); renderAll(); }
+          return;
+        }
+        const ignDraft = t.closest('[data-ignore-draft]');
+        if (ignDraft) {
+          const id = +ignDraft.dataset.ignoreDraft;
+          const idx = state.transactions.findIndex(x => x.id === id);
+          if (idx !== -1) {
+            const [removed] = state.transactions.splice(idx, 1);
+            state.lastDeleted = { kind: 'transaction', label: `草稿「${removed.title}」`, row: removed };
+            saveState(); toast('已忽略草稿'); renderAll();
+          }
+          return;
+        }
+
+        // Edit existing tx
+        const editTx = t.closest('[data-edit-tx]');
+        if (editTx) {
+          const tx = state.transactions.find(x => x.id === +editTx.dataset.editTx);
+          if (tx) openTxModal(tx, 'edit');
+          return;
+        }
+
+        // Modal controls
+        if (t.closest('#btn-close-tx-modal') || t.id === 'tx-modal') { document.getElementById('tx-modal').classList.add('hidden'); return; }
+        if (t.closest('#btn-close-pay-modal') || t.id === 'pay-modal') { document.getElementById('pay-modal').classList.add('hidden'); return; }
+
+        const mMethod = t.closest('[data-f-method]');
+        if (mMethod && ui.editingTx) {
+          syncTxFormInputs();
+          ui.editingTx.method = mMethod.dataset.fMethod;
+          if (ui.editingTx.method === 'transfer' && ui.editingTx._isNew) ui.editingTx.type = 'expense';
+          renderTxModalBody(); return;
+        }
+        if (t.closest('#btn-toggle-split') && ui.editingTx) {
+          syncTxFormInputs();
+          if (ui.editingTx.splits.length >= 2) ui.editingTx.splits = [];
+          else {
+            const defCat = ui.editingTx.category || '飲食';
+            const half = Math.floor((ui.editingTx.amount || 0) / 2);
+            ui.editingTx.splits = [{ category: defCat, subcategory: '', amount: half }, { category: '其他', subcategory: '', amount: (ui.editingTx.amount || 0) - half }];
+          }
+          renderTxModalBody(); return;
+        }
+        if (t.closest('#btn-add-split') && ui.editingTx) {
+          syncTxFormInputs();
+          ui.editingTx.splits.push({ category: '其他', subcategory: '', amount: 0 });
+          renderTxModalBody(); return;
+        }
+        const spDel = t.closest('[data-sp-del]');
+        if (spDel && ui.editingTx) {
+          syncTxFormInputs();
+          ui.editingTx.splits.splice(+spDel.dataset.spDel, 1);
+          renderTxModalBody(); return;
+        }
+
+        // Save tx
+        if (t.closest('#btn-save-tx') && ui.editingTx) {
+          syncTxFormInputs();
+          const errEl = document.getElementById('tx-form-error');
+          if (!ui.editingTx.amount || ui.editingTx.amount <= 0) {
+            errEl.textContent = '請輸入大於 0 的金額'; errEl.classList.remove('hidden'); return;
+          }
+          if (ui.editingTx.splits.length >= 2) {
+            const sum = ui.editingTx.splits.reduce((s, sp) => s + (Number(sp.amount) || 0), 0);
+            if (sum !== ui.editingTx.amount) {
+              errEl.textContent = `拆分總額（${fmt(sum)}）必須等於交易金額（${fmt(ui.editingTx.amount)}）`;
+              errEl.classList.remove('hidden'); return;
+            }
+          }
+          const isNew = ui.editingTx._isNew;
+          delete ui.editingTx._isNew;
+          if (!ui.editingTx.title) ui.editingTx.title = ui.editingTx.category || '紀錄';
+          if (isNew) {
+            ui.editingTx.status = 'confirmed';
+            ui.editingTx.created_at = Date.now();
+            state.transactions.unshift(ui.editingTx);
+            applyTxEffects(ui.editingTx, 1);
+            toast('已新增紀錄');
+          } else {
+            const idx = state.transactions.findIndex(x => x.id === ui.editingTx.id);
+            if (idx !== -1) {
+              const old = state.transactions[idx];
+              applyTxEffects(old, -1);
+              ui.editingTx.status = 'confirmed';
+              state.transactions[idx] = ui.editingTx;
+              applyTxEffects(ui.editingTx, 1);
+            }
+            toast('已儲存變更');
+          }
+          saveState();
+          document.getElementById('tx-modal').classList.add('hidden');
+          renderAll();
+          return;
+        }
+
+        // Delete tx
+        if (t.closest('#btn-delete-tx') && ui.editingTx) {
+          const targetId = ui.editingTx.id;
+          ui.confirmAction = () => {
+            const idx = state.transactions.findIndex(x => x.id === targetId);
+            if (idx !== -1) {
+              const [old] = state.transactions.splice(idx, 1);
+              applyTxEffects(old, -1);
+              state.lastDeleted = { kind: 'transaction', label: `「${old.title}」${fmt(old.amount)}`, row: old };
+              saveState();
+              document.getElementById('tx-modal').classList.add('hidden');
+              renderAll();
+              toast('已刪除紀錄');
+            }
+          };
+          document.getElementById('confirm-title').textContent = '刪除紀錄';
+          document.getElementById('confirm-msg').textContent = '確定要刪除這筆紀錄嗎？相關帳戶餘額將同步調整，也可在設定中復原一次。';
+          document.getElementById('confirm-modal').classList.remove('hidden');
+          return;
+        }
+
+        // Submit Pay Card Modal
+        if (t.closest('#btn-submit-pay') && ui.payCtx) {
+          const src = document.getElementById('p-src').value;
+          const amt = Number(document.getElementById('p-amount').value) || 0;
+          const fee = Number(document.getElementById('p-fee').value) || 0;
+          const date = document.getElementById('p-date').value || todayStr;
+          const errEl = document.getElementById('pay-form-error');
+          if (amt <= 0) { errEl.textContent = '請輸入大於 0 的金額'; errEl.classList.remove('hidden'); return; }
+          if (ui.payCtx.hasCards && amt > ui.payCtx.unpaid) { errEl.textContent = `不可超過目前消費金額（${fmt(ui.payCtx.unpaid)}）`; errEl.classList.remove('hidden'); return; }
+
+          const tx = {
+            id: nextId(state.transactions), date, amount: Math.round(amt), fee: Math.round(fee),
+            type: ui.payCtx.hasCards ? 'payment' : 'expense',
+            method: ui.payCtx.hasCards ? 'card' : 'transfer',
+            card_id: null, deposit_account_id: null, epay_account_id: null, cash_account_id: null,
+            account_name: '', transfer_to_name: ui.payCtx.hasCards ? ui.payCtx.bankName : '',
+            category: ui.payCtx.hasCards ? '信用卡還款' : '轉帳', subcategory: '',
+            title: '', merchant: '', note: '', tags: '', status: 'confirmed', source: 'manual',
+            billing_status: 'unbilled', installment_months: 1, installment_billed: [], splits: [], created_at: Date.now()
+          };
+          if (src.startsWith('dep:')) { tx.deposit_account_id = +src.slice(4); const a = state.depositAccounts.find(x => x.id === tx.deposit_account_id); tx.account_name = a ? `${a.name}${a.last4 ? `（${a.last4}）` : ''}` : ''; }
+          else if (src.startsWith('cash:')) { tx.cash_account_id = +src.slice(5); tx.account_name = state.cashAccounts.find(x => x.id === tx.cash_account_id)?.name || ''; }
+          else if (src.startsWith('epay:')) { tx.epay_account_id = +src.slice(5); tx.account_name = state.epayAccounts.find(x => x.id === tx.epay_account_id)?.name || ''; }
+          tx.title = ui.payCtx.hasCards ? `繳卡費：${tx.account_name} → ${ui.payCtx.bankName}` : `轉帳：${tx.account_name}`;
+
+          state.transactions.unshift(tx);
+          applyTxEffects(tx, 1);
+          saveState();
+          document.getElementById('pay-modal').classList.add('hidden');
+          toast(ui.payCtx.hasCards ? '已完成繳卡費' : '已完成轉帳');
+          renderAll();
+          return;
+        }
+
+        // Monthly controls
+        if (t.closest('#m-prev')) { ui.monthlyMonth--; if (ui.monthlyMonth < 0) { ui.monthlyMonth = 11; ui.monthlyYear--; } renderMonthly(); return; }
+        if (t.closest('#m-next')) { ui.monthlyMonth++; if (ui.monthlyMonth > 11) { ui.monthlyMonth = 0; ui.monthlyYear++; } renderMonthly(); return; }
+        const expM = t.closest('[data-exp-mode]');
+        if (expM) { ui.expTrendMode = expM.dataset.expMode; renderMonthly(); return; }
+        const incM = t.closest('[data-inc-mode]');
+        if (incM) { ui.incTrendMode = incM.dataset.incMode; renderMonthly(); return; }
+        const mf = t.closest('[data-mfilter]');
+        if (mf) { ui.txFilterType = mf.dataset.mfilter; renderMonthly(); return; }
+
+        // Settings toggles
+        const setTh = t.closest('[data-set-theme]');
+        if (setTh) { state.settings.appearance.theme = setTh.dataset.setTheme; saveState(); renderAll(); return; }
+        if (t.closest('#btn-toggle-add-acc')) { ui.expandedAddAccount = !ui.expandedAddAccount; if (!ui.expandedAddAccount) { ui.addAccountKind = ''; ui.addAccountBankId = ''; } renderSettings(); return; }
+        if (t.closest('#btn-toggle-cash-set')) { ui.expandedCash = !ui.expandedCash; renderSettings(); return; }
+        if (t.closest('#btn-toggle-banks-set')) { ui.expandedBanks = !ui.expandedBanks; renderSettings(); return; }
+        if (t.closest('#btn-toggle-epay-set')) { ui.expandedEpay = !ui.expandedEpay; renderSettings(); return; }
+        if (t.closest('#btn-toggle-rec')) { ui.expandedRecurring = !ui.expandedRecurring; renderSettings(); return; }
+        if (t.closest('#btn-toggle-cats')) { ui.expandedCats = !ui.expandedCats; renderSettings(); return; }
+        const tBank = t.closest('[data-toggle-bank]');
+        if (tBank) { const bid = tBank.dataset.toggleBank; ui.expandedBankIds[bid] = !ui.expandedBankIds[bid]; renderSettings(); return; }
+
+        // Settings move / remove
+        const mv = t.closest('[data-move]');
+        if (mv) { const [g, id, d] = mv.dataset.move.split(':'); moveOrder(g, +id, +d); return; }
+        const askR = t.closest('[data-ask-remove]');
+        if (askR) { ui.pendingRemove = askR.dataset.askRemove; renderSettings(); return; }
+        if (t.closest('[data-cancel-remove]')) { ui.pendingRemove = null; renderSettings(); return; }
+        const execR = t.closest('[data-exec-remove]');
+        if (execR) {
+          const [kind, rawId] = execR.dataset.execRemove.split(':');
+          const id = +rawId;
+          if (kind === 'cash') {
+            const idx = state.cashAccounts.findIndex(x => x.id === id);
+            if (idx !== -1) { const [r] = state.cashAccounts.splice(idx, 1); state.lastDeleted = { kind: 'cash', label: r.name, row: r }; }
+          } else if (kind === 'epay') {
+            const idx = state.epayAccounts.findIndex(x => x.id === id);
+            if (idx !== -1) { const [r] = state.epayAccounts.splice(idx, 1); state.lastDeleted = { kind: 'epay', label: r.name, row: r }; }
+          } else if (kind === 'dep') {
+            const idx = state.depositAccounts.findIndex(x => x.id === id);
+            if (idx !== -1) { const [r] = state.depositAccounts.splice(idx, 1); state.lastDeleted = { kind: 'deposit', label: r.name, row: r }; }
+          } else if (kind === 'card') {
+            const idx = state.cards.findIndex(x => x.id === id);
+            if (idx !== -1) { const [r] = state.cards.splice(idx, 1); state.lastDeleted = { kind: 'card', label: r.name, row: r }; }
+          } else if (kind === 'bank') {
+            const idx = state.banks.findIndex(x => x.id === id);
+            if (idx !== -1) {
+              const [bank] = state.banks.splice(idx, 1);
+              const deps = state.depositAccounts.filter(d => d.bank_id === id);
+              const cards = state.cards.filter(c => c.bank_id === id);
+              state.depositAccounts = state.depositAccounts.filter(d => d.bank_id !== id);
+              state.cards = state.cards.filter(c => c.bank_id !== id);
+              state.lastDeleted = { kind: 'bank', label: bank.name, bank, deps, cards };
+            }
+          }
+          ui.pendingRemove = null;
+          saveState(); renderAll(); toast('已移除'); return;
+        }
+
+        // Restore last deleted
+        if (t.closest('#btn-restore-deleted') && state.lastDeleted) {
+          const ld = state.lastDeleted;
+          if (ld.kind === 'transaction') { state.transactions.unshift(ld.row); applyTxEffects(ld.row, 1); }
+          else if (ld.kind === 'cash') state.cashAccounts.push(ld.row);
+          else if (ld.kind === 'epay') state.epayAccounts.push(ld.row);
+          else if (ld.kind === 'deposit') state.depositAccounts.push(ld.row);
+          else if (ld.kind === 'card') state.cards.push(ld.row);
+          else if (ld.kind === 'bank') { state.banks.push(ld.bank); state.depositAccounts.push(...ld.deps); state.cards.push(...ld.cards); }
+          state.lastDeleted = null; saveState(); renderAll(); toast('已復原'); return;
+        }
+
+        // Create account
+        if (t.closest('#btn-create-account')) {
+          const name = (document.getElementById('inp-new-acc-name')?.value || '').trim();
+          if (!name) { toast('請輸入名稱'); return; }
+          const k = ui.addAccountKind;
+          if (k === 'cash') state.cashAccounts.push({ id: nextId(state.cashAccounts), name, kind: '', balance: Number(document.getElementById('inp-new-acc-bal')?.value) || 0, note: '' });
+          else if (k === 'bank') state.banks.push({ id: nextId(state.banks), name });
+          else if (k === 'epay') state.epayAccounts.push({ id: nextId(state.epayAccounts), name, kind: '行動支付', balance: Number(document.getElementById('inp-new-acc-bal')?.value) || 0, note: '' });
+          else if (k === 'deposit') state.depositAccounts.push({ id: nextId(state.depositAccounts), bank_id: +ui.addAccountBankId, name, kind: '活期存款', last4: document.getElementById('inp-new-acc-last4')?.value || '', balance: Number(document.getElementById('inp-new-acc-bal')?.value) || 0, note: '' });
+          else if (k === 'card') state.cards.push({ id: nextId(state.cards), bank_id: +ui.addAccountBankId, name, last4: document.getElementById('inp-new-acc-last4')?.value || '', credit_limit: null, statement_day: parseInt(document.getElementById('inp-new-card-stmt')?.value, 10) || null, due_day: parseInt(document.getElementById('inp-new-card-due')?.value, 10) || null, reminder_days: null });
+          ui.expandedAddAccount = false; ui.addAccountKind = ''; ui.addAccountBankId = '';
+          saveState(); renderAll(); toast('已新增帳戶'); return;
+        }
+
+        // Set 4-digit PIN
+        if (t.closest('#btn-set-pin')) {
+          const p1 = (document.getElementById('pin-new-1').value || '').trim();
+          const p2 = (document.getElementById('pin-new-2').value || '').trim();
+          if (!/^\d{4}$/.test(p1)) { toast('PIN 碼必須為 4 位數字'); return; }
+          if (p1 !== p2) { toast('兩次輸入的 PIN 碼不一致'); return; }
+          const salt = Math.random().toString(36).slice(2, 10);
+          sha256Hex(`${salt}:${p1}`).then(h => {
+            state.lockHash = `${salt}:${h}`;
+            state.settings.lock.enabled = true;
+            saveState(); renderSettings(); toast('已更新 4 位數 PIN 碼並啟用鎖定');
+          });
+          return;
+        }
+
+        // Exports & PWA
+        if (t.closest('#btn-export-csv')) {
+          const hdr = ['日期', '類型', '方式', '名稱', '分類', '子分類', '金額', '手續費', '帳戶', '轉入對象', '商家', '備註', '標籤', '分期', '拆分明細'];
+          const rows = state.transactions.filter(x => x.status === 'confirmed').map(x => [
+            x.date, TYPE_LABELS[x.type] || x.type, METHOD_LABELS[x.method] || x.method,
+            `"${String(x.title || '').replace(/"/g, '""')}"`, x.category, x.subcategory,
+            x.amount, x.fee || 0, x.account_name, x.transfer_to_name,
+            `"${String(x.merchant || '').replace(/"/g, '""')}"`,
+            `"${String(x.note || '').replace(/"/g, '""')}"`,
+            `"${String(x.tags || '').replace(/"/g, '""')}"`,
+            x.installment_months > 1 ? `${x.installment_months}期` : '',
+            (x.splits || []).length >= 2 ? `"${x.splits.map(sp => `${sp.category}${sp.subcategory ? '/' + sp.subcategory : ''}:${sp.amount}`).join(';')}"` : ''
+          ].join(','));
+          downloadFile(`記帳明細_${todayStr}.csv`, '\uFEFF' + [hdr.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;');
+          toast('已匯出 CSV'); return;
+        }
+        if (t.closest('#btn-export-json')) {
+          downloadFile(`記帳完整備份_${todayStr}.json`, JSON.stringify(state, null, 2), 'application/json');
+          toast('已匯出 JSON 備份'); return;
+        }
+        if (t.closest('#btn-reset-seed')) {
+          ui.confirmAction = () => { state = clone(SEED); ensureDefaults(); saveState(); renderAll(); toast('已清空並重設為空白'); };
+          document.getElementById('confirm-title').textContent = '重設資料';
+          document.getElementById('confirm-msg').textContent = '確定要清空所有資料並重設為空白狀態嗎？';
+          document.getElementById('confirm-modal').classList.remove('hidden'); return;
+        }
+        if (t.closest('#btn-dl-manifest')) { downloadFile('manifest.json', JSON.stringify(getManifest(), null, 2), 'application/json'); toast('已下載 manifest.json'); return; }
+        if (t.closest('#btn-dl-sw')) { downloadFile('sw.js', getSwCode(), 'application/javascript'); toast('已下載 sw.js'); return; }
+        if (t.closest('#btn-pwa-install') && deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          deferredInstallPrompt.userChoice.then(() => { deferredInstallPrompt = null; });
+          return;
+        }
+
+        // Confirm modal
+        if (t.closest('#btn-confirm-cancel')) { document.getElementById('confirm-modal').classList.add('hidden'); ui.confirmAction = null; return; }
+        if (t.closest('#btn-confirm-ok')) { const fn = ui.confirmAction; ui.confirmAction = null; document.getElementById('confirm-modal').classList.add('hidden'); if (fn) fn(); return; }
+
+        // PIN pad
+        const pinBtn = t.closest('[data-pin]');
+        if (pinBtn) {
+          const val = pinBtn.dataset.pin;
+          document.getElementById('pin-error').textContent = '';
+          if (val === 'clear') ui.pinInput = '';
+          else if (val === 'back') ui.pinInput = ui.pinInput.slice(0, -1);
+          else if (ui.pinInput.length < 4) ui.pinInput += val;
+          renderPinDots();
+          if (ui.pinInput.length === 4) {
+            verifyPin(ui.pinInput).then(ok => {
+              if (ok) { ui.locked = false; ui.pinInput = ''; document.getElementById('pin-overlay').classList.add('hidden'); }
+              else { ui.pinInput = ''; renderPinDots(); document.getElementById('pin-error').textContent = '密碼不正確，請再試一次'; }
+            });
+          }
+          return;
+        }
+      });
+
+      document.addEventListener('change', (e) => {
+        const t = e.target;
+        if (t.id === 'f-type' && ui.editingTx) { syncTxFormInputs(); ui.editingTx.type = t.value; renderTxModalBody(); }
+        else if (t.id === 'f-cat' && ui.editingTx) { syncTxFormInputs(); ui.editingTx.category = t.value; ui.editingTx.subcategory = ''; renderTxModalBody(); }
+        else if (t.id === 'chk-hide-amt') { state.settings.appearance.hideAmounts = t.checked; saveState(); renderAll(); }
+        else if (t.id === 'chk-lock') { state.settings.lock.enabled = t.checked; saveState(); toast(t.checked ? '已啟用 PIN 鎖定' : '已停用 PIN 鎖定'); }
+        else if (t.id === 'inp-acc-start') { ui.accCustomStart = t.value; renderAccounts(); if (window.lucide) lucide.createIcons(); }
+        else if (t.id === 'inp-acc-end') { ui.accCustomEnd = t.value; renderAccounts(); if (window.lucide) lucide.createIcons(); }
+        else if (t.id === 'sel-add-acc-kind') { ui.addAccountKind = t.value; ui.addAccountBankId = ''; renderSettings(); }
+        else if (t.id === 'sel-add-acc-bank') { ui.addAccountBankId = t.value; renderSettings(); }
+        else if (t.id === 'inp-stmt-photo') {
+          const f = t.files[0]; if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 2400;
+              let w = img.width, h = img.height;
+              if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio); h = Math.round(h * ratio);
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w; canvas.height = h;
+              canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+              ui.aiImageDataUrl = dataUrl;
+              ui.aiImageMime = 'image/jpeg';
+              ui.aiImageBase64 = dataUrl.split(',')[1] || '';
+              ui.aiError = '';
+              renderAdd();
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(f);
+          t.value = '';
+        }
+        else if (t.dataset.aiChk !== undefined) {
+          const it = ui.aiPreview[+t.dataset.aiChk];
+          if (it) { it.checked = t.checked; renderAdd(); }
+        }
+        else if (t.dataset.aiField !== undefined) {
+          const [iStr, key] = t.dataset.aiField.split(':');
+          const it = ui.aiPreview[+iStr];
+          if (it) {
+            if (key === 'amount') it.amount = Math.max(0, Number(t.value) || 0);
+            else if (key === 'card_id') it.card_id = t.value ? +t.value : null;
+            else it[key] = t.value;
+          }
+        }
+        else if (t.id === 'inp-import-json') {
+          const f = t.files[0]; if (!f) return;
+          const r = new FileReader();
+          r.onload = () => {
+            try {
+              const d = JSON.parse(r.result);
+              if (Array.isArray(d.transactions)) { state = d; ensureDefaults(); saveState(); renderAll(); toast('已還原 JSON 備份'); }
+              else toast('備份格式不正確');
+            } catch (err) { toast('無法讀取 JSON'); }
+          };
+          r.readAsText(f); t.value = '';
+        }
+        else if (t.dataset.spCat !== undefined && ui.editingTx) { ui.editingTx.splits[+t.dataset.spCat].category = t.value; }
+      });
+
+      document.addEventListener('input', (e) => {
+        const t = e.target;
+        if (t.id === 'm-search') { ui.txSearch = t.value; renderMonthly(); const el = document.getElementById('m-search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+        else if (t.dataset.spAmt !== undefined && ui.editingTx) { ui.editingTx.splits[+t.dataset.spAmt].amount = Number(t.value) || 0; }
+      });
+
+      // Register Service Worker for offline HTTPS deployment
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+      // PWA Manifest Injection
+      try {
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(getManifest())], { type: 'application/manifest+json' }));
+        document.head.appendChild(link);
+      } catch (e) {}
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault(); deferredInstallPrompt = e;
+        document.getElementById('btn-pwa-install')?.classList.remove('hidden');
+      });
+
+      // Init
+      loadState();
+      if (state.settings.lock && state.settings.lock.enabled && state.lockHash) {
+        ui.locked = true;
+        document.getElementById('pin-overlay').classList.remove('hidden');
+        renderPinDots();
+      }
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
