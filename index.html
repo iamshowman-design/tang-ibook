@@ -1366,22 +1366,37 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             parts.push({ inline_data: { mime_type: ui.aiImageMime || 'image/jpeg', data: ui.aiImageBase64 } });
           }
 
-          const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts }],
-                generationConfig: { responseMimeType: 'application/json' }
-              })
+          const preferred = (state.settings.geminiModel || 'gemini-3.5-flash-lite').trim();
+          const candidates = [preferred, 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest']
+            .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+          let data = null;
+          let lastErr = '';
+          for (const model of candidates) {
+            const resp = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ parts }],
+                  generationConfig: { responseMimeType: 'application/json' }
+                })
+              }
+            );
+            if (resp.ok) {
+              data = await resp.json();
+              break;
             }
-          );
-          if (!resp.ok) {
             const errJson = await resp.json().catch(() => ({}));
-            throw new Error(errJson?.error?.message || `HTTP ${resp.status}`);
+            lastErr = errJson?.error?.message || `HTTP ${resp.status}`;
+            // Only fall back to next model if model not found / unsupported
+            if (resp.status !== 404 && !/not found|no longer available|not supported|deprecated/i.test(lastErr)) {
+              break;
+            }
           }
-          const data = await resp.json();
+          if (!data) {
+            throw new Error(lastErr || '無可用的 Gemini 模型');
+          }
           const rawOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
           const cleanJson = rawOut.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
           const arr = JSON.parse(cleanJson);
@@ -1514,6 +1529,11 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                   <input type="password" id="inp-ai-key" class="field text-xs flex-1" value="${esc(state.settings.geminiApiKey || '')}" placeholder="AIza..." />
                   <button type="button" id="btn-save-ai-key" class="px-3 rounded-xl text-xs font-semibold btn-accent shrink-0">儲存</button>
                 </div>
+                <select id="sel-ai-model" class="field text-xs">
+                  <option value="gemini-3.5-flash-lite" ${(state.settings.geminiModel || 'gemini-3.5-flash-lite') === 'gemini-3.5-flash-lite' ? 'selected' : ''}>模型：gemini-3.5-flash-lite（推薦・省額度）</option>
+                  <option value="gemini-3.8-flash" ${state.settings.geminiModel === 'gemini-3.8-flash' ? 'selected' : ''}>模型：gemini-3.8-flash（高準確率）</option>
+                  <option value="gemini-flash-latest" ${state.settings.geminiModel === 'gemini-flash-latest' ? 'selected' : ''}>模型：gemini-flash-latest（自動最新）</option>
+                </select>
               </div>` : ''}
 
             <label class="card-alt p-3 rounded-xl border border-dashed border-theme flex items-center justify-between gap-3 cursor-pointer">
@@ -2338,7 +2358,8 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         if (t.closest('#btn-toggle-ai-key')) { ui.showAiKeyConfig = !ui.showAiKeyConfig; renderAdd(); return; }
         if (t.closest('#btn-save-ai-key')) {
           state.settings.geminiApiKey = (document.getElementById('inp-ai-key')?.value || '').trim();
-          saveState(); ui.showAiKeyConfig = false; toast('已儲存 API Key'); renderAdd(); return;
+          state.settings.geminiModel = (document.getElementById('sel-ai-model')?.value || 'gemini-3.5-flash-lite').trim();
+          saveState(); ui.showAiKeyConfig = false; toast('已儲存 AI 設定'); renderAdd(); return;
         }
         if (t.closest('#btn-clear-stmt-photo')) {
           e.preventDefault(); e.stopPropagation();
