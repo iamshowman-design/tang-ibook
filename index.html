@@ -342,6 +342,9 @@
       'use strict';
 
       const STORE_KEY = 'tanji_pwa_state_v1';
+      const APP_VERSION = 'v4.1';
+      const APP_UPDATED_AT = '2026-12-21 03:48';
+      const CACHE_VERSION = 'tanji-pwa-v4.1';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -1300,18 +1303,34 @@
       }
 
       function stageAiPreview(items, fallbackCardId = null) {
+        const seen = [];
         ui.aiPreview = items.map((it, idx) => {
           const cid = it.card_id || matchCardByLast4(it.last4) || fallbackCardId || null;
-          const dup = findDuplicate({ date: it.date, title: it.title, amount: it.amount });
+          const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(it.date || '') ? it.date : todayStr;
+          const cleanTitle = String(it.title || it.merchant || '帳單消費').trim();
+          const cleanAmt = Math.max(1, Math.round(Number(it.amount) || 0));
+          const dup = findDuplicate({ date: cleanDate, title: cleanTitle, amount: cleanAmt });
+          const batchDup = !dup && seen.find(prev => {
+            if (Math.abs(prev.amount - cleanAmt) > Math.max(10, Math.round(cleanAmt * 0.01))) return false;
+            const d0 = new Date(cleanDate + 'T00:00:00').getTime();
+            const d1 = new Date(prev.date + 'T00:00:00').getTime();
+            if (Math.abs(d0 - d1) > 3 * 86400000) return false;
+            const n = x => String(x || '').toLowerCase().replace(/[\s\-_/*]/g, '');
+            const a = n(cleanTitle), b = n(prev.title);
+            return !a || !b || a === b || a.includes(b) || b.includes(a);
+          });
+          seen.push({ date: cleanDate, title: cleanTitle, amount: cleanAmt });
+          const hit = dup || batchDup;
           return {
             uid: `ai_${Date.now()}_${idx}`,
-            checked: !dup,
-            date: /^\d{4}-\d{2}-\d{2}$/.test(it.date || '') ? it.date : todayStr,
-            title: String(it.title || it.merchant || '帳單消費').trim(),
-            amount: Math.max(1, Math.round(Number(it.amount) || 0)),
-            category: it.category || guessCategory(it.title || ''),
+            checked: !hit,
+            ignored: false,
+            date: cleanDate,
+            title: cleanTitle,
+            amount: cleanAmt,
+            category: it.category || guessCategory(cleanTitle),
             card_id: cid,
-            duplicate: dup ? { title: dup.title, amount: dup.amount, date: dup.date } : null
+            duplicate: hit ? { title: hit.title, amount: hit.amount, date: hit.date, source: dup ? '既有紀錄' : '同批帳單' } : null
           };
         }).filter(it => it.amount > 0);
       }
@@ -1429,14 +1448,15 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const drafts = state.transactions.filter(t => t.status === 'draft').sort((a, b) => b.date.localeCompare(a.date));
         const topCats = state.categories.filter(c => !c.parent_id && c.active);
         const hasKey = !!(state.settings.geminiApiKey || '').trim();
-        const checkedCount = ui.aiPreview.filter(x => x.checked).length;
+        const checkedCount = ui.aiPreview.filter(x => x.checked && !x.ignored).length;
+        const dupCount = ui.aiPreview.filter(x => x.duplicate && !x.ignored).length;
 
         const previewHtml = ui.aiPreview.length ? `
           <div class="card p-4 space-y-3 border-2" style="border-color: var(--accent);">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="text-sm font-bold">匯入前檢查（${ui.aiPreview.length} 筆）</h2>
-                <p class="text-[11px] text-dim">已勾選 ${checkedCount} 筆，可先修改內容或取消重複項目</p>
+                <p class="text-[11px] text-dim">已勾選 ${checkedCount} 筆${dupCount ? ` · <span class="text-warn font-semibold">疑似重複 ${dupCount} 筆</span>` : ''}</p>
               </div>
               <div class="flex gap-1.5">
                 <button type="button" id="btn-ai-check-all" class="px-2.5 py-1 min-h-0 rounded-lg card-alt text-[11px] font-medium">全選</button>
@@ -1446,24 +1466,30 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             </div>
             <div class="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
               ${ui.aiPreview.map((it, idx) => `
-                <div class="card-alt p-3 rounded-xl space-y-2">
+                <div class="card-alt p-3 rounded-xl space-y-2 ${it.ignored ? 'opacity-55' : ''}">
                   <div class="flex items-start gap-2.5">
-                    <input type="checkbox" data-ai-chk="${idx}" class="w-5 h-5 mt-1 shrink-0" ${it.checked ? 'checked' : ''} />
+                    <input type="checkbox" data-ai-chk="${idx}" class="w-5 h-5 mt-1 shrink-0" ${it.checked && !it.ignored ? 'checked' : ''} ${it.ignored ? 'disabled' : ''} />
                     <div class="flex-1 min-w-0 space-y-2">
-                      ${it.duplicate ? `<div class="text-[11px] px-2 py-1 rounded-lg bg-warn-soft font-medium">疑似重複：${esc(it.duplicate.title)} ${fmt(it.duplicate.amount)}（${it.duplicate.date}）</div>` : ''}
+                      ${it.duplicate ? `<div class="text-[11px] px-2 py-1 rounded-lg bg-warn-soft font-medium">疑似重複（${esc(it.duplicate.source || '既有紀錄')}）：${esc(it.duplicate.title)} ${fmt(it.duplicate.amount)}（${it.duplicate.date}）</div>` : ''}
+                      ${it.ignored ? `<div class="text-[11px] font-semibold text-dim">已略過（不會匯入）</div>` : ''}
                       <div class="grid grid-cols-2 gap-2">
-                        <input type="date" data-ai-field="${idx}:date" class="field text-xs py-1.5" value="${esc(it.date)}" />
-                        <input type="number" data-ai-field="${idx}:amount" class="field text-xs py-1.5 num font-semibold" value="${it.amount}" />
+                        <input type="date" data-ai-field="${idx}:date" class="field text-xs py-1.5" value="${esc(it.date)}" ${it.ignored ? 'disabled' : ''} />
+                        <input type="number" data-ai-field="${idx}:amount" class="field text-xs py-1.5 num font-semibold" value="${it.amount}" ${it.ignored ? 'disabled' : ''} />
                       </div>
-                      <input type="text" data-ai-field="${idx}:title" class="field text-xs py-1.5" value="${esc(it.title)}" placeholder="名稱／商家" />
+                      <input type="text" data-ai-field="${idx}:title" class="field text-xs py-1.5" value="${esc(it.title)}" placeholder="名稱／商家" ${it.ignored ? 'disabled' : ''} />
                       <div class="grid grid-cols-2 gap-2">
-                        <select data-ai-field="${idx}:category" class="field text-xs py-1.5">
+                        <select data-ai-field="${idx}:category" class="field text-xs py-1.5" ${it.ignored ? 'disabled' : ''}>
                           ${topCats.map(c => `<option value="${esc(c.name)}" ${it.category === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
                         </select>
-                        <select data-ai-field="${idx}:card_id" class="field text-xs py-1.5">
+                        <select data-ai-field="${idx}:card_id" class="field text-xs py-1.5" ${it.ignored ? 'disabled' : ''}>
                           <option value="">未綁定卡片</option>
                           ${state.cards.map(c => `<option value="${c.id}" ${it.card_id === c.id ? 'selected' : ''}>${esc(c.name)}${c.last4 ? ` (${c.last4})` : ''}</option>`).join('')}
                         </select>
+                      </div>
+                      <div class="flex items-center gap-1.5 pt-0.5">
+                        ${!it.ignored ? `<button type="button" data-ai-import-one="${idx}" class="flex-1 py-1.5 min-h-[2.25rem] rounded-lg text-[11px] font-semibold btn-accent">讀取匯入</button>` : ''}
+                        <button type="button" data-ai-ignore-one="${idx}" class="flex-1 py-1.5 min-h-[2.25rem] rounded-lg text-[11px] font-semibold card">${it.ignored ? '取消忽略' : '忽略'}</button>
+                        <button type="button" data-ai-del-one="${idx}" class="px-3 py-1.5 min-h-[2.25rem] rounded-lg text-[11px] font-semibold bg-danger-soft shrink-0">刪除</button>
                       </div>
                     </div>
                   </div>
@@ -1943,6 +1969,19 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               <button type="button" id="btn-dl-sw" class="rounded-xl text-xs font-medium card-alt">下載 sw.js</button>
             </div>
           </div>
+
+          <!-- 版本資訊 -->
+          <div class="card p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-bold">版本資訊</h2>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-good-soft num">${APP_VERSION}</span>
+            </div>
+            <div class="text-xs text-dim space-y-1 num">
+              <p>更新時間：${APP_UPDATED_AT}</p>
+              <p>快取識別：${CACHE_VERSION}</p>
+            </div>
+            <button type="button" id="btn-force-update" class="w-full rounded-xl text-xs font-semibold card-alt">檢查更新並重新載入（不影響帳務資料）</button>
+          </div>
         `;
       }
 
@@ -2366,13 +2405,73 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           ui.aiImageDataUrl = ''; ui.aiImageBase64 = ''; renderAdd(); return;
         }
         if (t.closest('#btn-ai-read')) { runAiStatementRead(); return; }
-        if (t.closest('#btn-ai-check-all')) { ui.aiPreview.forEach(x => x.checked = true); renderAdd(); return; }
+        if (t.closest('#btn-ai-check-all')) { ui.aiPreview.forEach(x => { if (!x.ignored) x.checked = true; }); renderAdd(); return; }
+        const aiImpOne = t.closest('[data-ai-import-one]');
+        if (aiImpOne) {
+          const idx = +aiImpOne.dataset.aiImportOne;
+          const it = ui.aiPreview[idx];
+          if (it) {
+            const card = it.card_id ? state.cards.find(c => c.id === it.card_id) : null;
+            const tx = {
+              id: nextId(state.transactions),
+              date: it.date || todayStr,
+              title: it.title || '帳單消費',
+              amount: Math.max(1, Math.round(Number(it.amount) || 0)),
+              fee: 0,
+              type: 'expense',
+              method: 'card',
+              card_id: card ? card.id : null,
+              deposit_account_id: null,
+              epay_account_id: null,
+              cash_account_id: null,
+              account_name: card ? card.name : '',
+              transfer_to_name: '',
+              category: it.category || '其他',
+              subcategory: '',
+              merchant: it.title || '',
+              note: 'AI 帳單匯入',
+              tags: '',
+              status: 'confirmed',
+              source: 'statement',
+              billing_status: 'billed',
+              installment_months: 1,
+              installment_billed: [],
+              splits: [],
+              created_at: Date.now()
+            };
+            state.transactions.unshift(tx);
+            applyTxEffects(tx, 1);
+            ui.aiPreview.splice(idx, 1);
+            saveState();
+            toast(`已匯入「${tx.title}」`);
+            renderAll();
+          }
+          return;
+        }
+        const aiIgnOne = t.closest('[data-ai-ignore-one]');
+        if (aiIgnOne) {
+          const it = ui.aiPreview[+aiIgnOne.dataset.aiIgnoreOne];
+          if (it) {
+            it.ignored = !it.ignored;
+            it.checked = !it.ignored;
+            renderAdd();
+            toast(it.ignored ? '已標記略過' : '已恢復選取');
+          }
+          return;
+        }
+        const aiDelOne = t.closest('[data-ai-del-one]');
+        if (aiDelOne) {
+          ui.aiPreview.splice(+aiDelOne.dataset.aiDelOne, 1);
+          renderAdd();
+          toast('已從清單刪除');
+          return;
+        }
         if (t.closest('#btn-ai-uncheck-all')) { ui.aiPreview.forEach(x => x.checked = false); renderAdd(); return; }
         if (t.closest('#btn-ai-clear-preview')) { ui.aiPreview = []; renderAdd(); return; }
 
         if (t.closest('#btn-ai-import-now') || t.closest('#btn-ai-save-drafts')) {
           const asDraft = !!t.closest('#btn-ai-save-drafts');
-          const picked = ui.aiPreview.filter(x => x.checked);
+          const picked = ui.aiPreview.filter(x => x.checked && !x.ignored);
           if (!picked.length) { toast('請至少勾選一筆紀錄'); return; }
           picked.forEach(it => {
             const card = it.card_id ? state.cards.find(c => c.id === it.card_id) : null;
@@ -2697,6 +2796,23 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           document.getElementById('confirm-modal').classList.remove('hidden'); return;
         }
         if (t.closest('#btn-dl-manifest')) { downloadFile('manifest.json', JSON.stringify(getManifest(), null, 2), 'application/json'); toast('已下載 manifest.json'); return; }
+        if (t.closest('#btn-force-update')) {
+          const reload = () => {
+            const url = new URL(location.href);
+            url.searchParams.set('v', Date.now());
+            location.replace(url.toString());
+          };
+          if ('caches' in window) {
+            caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).then(() => {
+              if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then(regs => Promise.all(regs.map(r => r.update().catch(() => {})))).finally(reload);
+              } else reload();
+            }).catch(reload);
+          } else {
+            reload();
+          }
+          return;
+        }
         if (t.closest('#btn-dl-sw')) { downloadFile('sw.js', getSwCode(), 'application/javascript'); toast('已下載 sw.js'); return; }
         if (t.closest('#btn-pwa-install') && deferredInstallPrompt) {
           deferredInstallPrompt.prompt();
