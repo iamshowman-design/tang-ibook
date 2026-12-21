@@ -409,9 +409,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V5.7';
-      const APP_UPDATED_AT = '2026-12-21 14:29';
-      const CACHE_VERSION = 'tanji-pwa-v5.7';
+      const APP_VERSION = 'V5.9';
+      const APP_UPDATED_AT = '2026-12-21 16:55';
+      const CACHE_VERSION = 'tanji-pwa-v5.9';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -1605,34 +1605,110 @@
         return todayStr;
       }
 
-      function stageAiPreview(items, fallbackCardId = null) {
+      function buildExpenseAccOptionsHtml(selectedKey = '', emptyLabel = '未選擇支出帳號') {
+        const cardOpts = state.cards.map(c => `<option value="card:${c.id}" ${selectedKey === `card:${c.id}` ? 'selected' : ''}>${esc(c.name)}${c.last4 ? ` (${esc(c.last4)})` : ''}</option>`).join('');
+        const cashOpts = state.cashAccounts.map(a => `<option value="cash:${a.id}" ${selectedKey === `cash:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+        const depOpts = state.depositAccounts.map(a => `<option value="dep:${a.id}" ${selectedKey === `dep:${a.id}` ? 'selected' : ''}>${esc(a.name)}${a.last4 ? ` (${esc(a.last4)})` : ''}</option>`).join('');
+        const epayOpts = state.epayAccounts.map(a => `<option value="epay:${a.id}" ${selectedKey === `epay:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+        return `<option value="">${esc(emptyLabel)}</option>`
+          + (cardOpts ? `<optgroup label="信用卡">${cardOpts}</optgroup>` : '')
+          + (cashOpts ? `<optgroup label="現金">${cashOpts}</optgroup>` : '')
+          + (depOpts ? `<optgroup label="銀行帳戶">${depOpts}</optgroup>` : '')
+          + (epayOpts ? `<optgroup label="電子支付">${epayOpts}</optgroup>` : '');
+      }
+
+      function parseExpenseAccKey(accKey) {
+        const res = { method: 'cash', card_id: null, deposit_account_id: null, epay_account_id: null, cash_account_id: null, account_name: '' };
+        if (!accKey || !String(accKey).includes(':')) return res;
+        const [kind, idStr] = String(accKey).split(':');
+        const id = +idStr;
+        if (kind === 'card') {
+          const c = state.cards.find(x => x.id === id);
+          if (c) { res.method = 'card'; res.card_id = c.id; res.account_name = c.name; }
+        } else if (kind === 'cash') {
+          const a = state.cashAccounts.find(x => x.id === id);
+          if (a) { res.method = 'cash'; res.cash_account_id = a.id; res.account_name = a.name; }
+        } else if (kind === 'dep') {
+          const a = state.depositAccounts.find(x => x.id === id);
+          if (a) { res.method = 'transfer'; res.deposit_account_id = a.id; res.account_name = a.name; }
+        } else if (kind === 'epay') {
+          const a = state.epayAccounts.find(x => x.id === id);
+          if (a) { res.method = 'epay'; res.epay_account_id = a.id; res.account_name = a.name; }
+        }
+        return res;
+      }
+
+      function buildTxFromAiItem(it, asDraft = false) {
+        const acc = parseExpenseAccKey(it.acc_key || (it.card_id ? `card:${it.card_id}` : ''));
+        const isInv = it.source === 'invoice';
+        const merchant = String(it.merchant || '').trim();
+        const title = String(it.title || '').trim() || merchant || (isInv ? '發票消費' : '帳單消費');
+        return {
+          id: nextId(state.transactions),
+          date: it.date || todayStr,
+          title,
+          amount: Math.max(1, Math.round(Number(it.amount) || 0)),
+          fee: 0,
+          type: 'expense',
+          method: acc.method,
+          card_id: acc.card_id,
+          deposit_account_id: acc.deposit_account_id,
+          epay_account_id: acc.epay_account_id,
+          cash_account_id: acc.cash_account_id,
+          account_name: acc.account_name,
+          transfer_to_name: '',
+          category: it.category || '其他',
+          subcategory: '',
+          merchant: merchant || (isInv ? '' : title),
+          note: asDraft ? (isInv ? 'AI 發票辨識草稿' : 'AI 帳單辨識草稿') : (isInv ? 'AI 發票匯入' : 'AI 帳單匯入'),
+          tags: '',
+          status: asDraft ? 'draft' : 'confirmed',
+          source: isInv ? 'invoice' : 'statement',
+          billing_status: acc.method === 'card' ? 'billed' : '',
+          installment_months: 1,
+          installment_billed: [],
+          splits: [],
+          created_at: Date.now()
+        };
+      }
+
+      function stageAiPreview(items, fallbackAccKey = '') {
+        const isInv = ui.aiReadMode === 'invoice';
         const seen = [];
         ui.aiPreview = items.map((it, idx) => {
-          const cid = it.card_id || matchCardByLast4(it.last4) || fallbackCardId || null;
+          const matchedCardId = it.card_id || matchCardByLast4(it.last4) || null;
+          const accKey = matchedCardId ? `card:${matchedCardId}` : (fallbackAccKey || '');
+          const cid = accKey.startsWith('card:') ? +accKey.split(':')[1] : null;
           const cleanDate = normalizeAiDate(it.date);
-          const cleanTitle = String(it.title || it.merchant || '帳單消費').trim();
+          const cleanMerchant = String(it.merchant || '').trim();
+          const rawTitle = String(it.title || '').trim();
+          const cleanTitle = isInv ? rawTitle : (rawTitle || cleanMerchant || '帳單消費');
           const cleanAmt = Math.max(1, Math.round(Number(it.amount) || 0));
-          const dup = findDuplicate({ date: cleanDate, title: cleanTitle, amount: cleanAmt, card_id: cid });
+          const dupKeyTitle = cleanTitle || cleanMerchant;
+          const dup = findDuplicate({ date: cleanDate, title: dupKeyTitle, amount: cleanAmt, card_id: cid });
           const batchDup = !dup && seen.find(prev => {
             if (Math.abs(prev.amount - cleanAmt) > Math.max(10, Math.round(cleanAmt * 0.01))) return false;
             const d0 = new Date(cleanDate + 'T00:00:00').getTime();
             const d1 = new Date(prev.date + 'T00:00:00').getTime();
             if (Math.abs(d0 - d1) > 3 * 86400000) return false;
             const n = x => String(x || '').toLowerCase().replace(/[\s\-_/*]/g, '');
-            const a = n(cleanTitle), b = n(prev.title);
+            const a = n(dupKeyTitle), b = n(prev.title);
             return !a || !b || a === b || a.includes(b) || b.includes(a);
           });
-          seen.push({ date: cleanDate, title: cleanTitle, amount: cleanAmt });
+          seen.push({ date: cleanDate, title: dupKeyTitle, amount: cleanAmt });
           const hit = dup || batchDup;
           return {
             uid: `ai_${Date.now()}_${idx}`,
             checked: !hit,
             ignored: false,
             date: cleanDate,
+            merchant: cleanMerchant,
             title: cleanTitle,
             amount: cleanAmt,
-            category: it.category || guessCategory(cleanTitle),
+            category: it.category || guessCategory(cleanTitle || cleanMerchant),
             card_id: cid,
+            acc_key: accKey,
+            source: isInv ? 'invoice' : 'statement',
             duplicate: hit ? { title: hit.title, amount: hit.amount, date: hit.date, source: dup ? (dup._dupReason || '既有紀錄') : '同批帳單' } : null
           };
         }).filter(it => it.amount > 0);
@@ -1640,8 +1716,8 @@
 
       async function runAiStatementRead() {
         const text = (document.getElementById('stmt-text')?.value || '').trim();
-        const cardSel = document.getElementById('stmt-card')?.value || '';
-        const defaultCardId = cardSel ? +cardSel : null;
+        const defaultAccKey = document.getElementById('stmt-card')?.value || '';
+        const defaultCardId = defaultAccKey.startsWith('card:') ? +defaultAccKey.split(':')[1] : null;
         const apiKey = (state.settings.geminiApiKey || '').trim();
 
         ui.aiError = '';
@@ -1658,7 +1734,7 @@
             if (!parsed.length) {
               ui.aiError = '文字解析未找到明細（需包含日期與金額），也可設定 Gemini API Key 啟用 AI 辨識。';
             } else {
-              stageAiPreview(parsed, defaultCardId);
+              stageAiPreview(parsed, defaultAccKey);
               toast(`已解析 ${parsed.length} 筆，請檢查後匯入`);
             }
           } else {
@@ -1676,10 +1752,11 @@
           const catNames = state.categories.filter(c => !c.parent_id && c.active).map(c => c.name).join('、');
           const isInv = ui.aiReadMode === 'invoice';
           const prompt = isInv
-            ? `請從提供的台灣「電子發票證明聯」或消費收據照片／文字中，辨識開立日期、商家名稱與每一項購買明細（品名與小計金額）。若看不出單項明細，請至少回傳一筆總計消費。
+            ? `請從提供的台灣「電子發票證明聯」或消費收據照片／文字中，辨識開立日期、店家名稱與每一項購買明細（品名與小計金額）。若看不出單項明細，請至少回傳一筆總計消費。請務必把店家名稱放在 merchant 欄位，不要放進 title 欄位。
 請只回傳合法的 JSON 陣列（不要包含 markdown 標記或其他文字），每個物件包含欄位：
 - date: "YYYY-MM-DD"（民國年請加 1911；若未標示年份，自動預設為今年 ${new Date().getFullYear()} 年）
-- title: "商家名稱 - 品名"（若只有總金額則填商家名稱）
+- merchant: 店家／商家名稱（例如「統一超商」、「全聯福利中心」）
+- title: 購買品項名稱（例如「拿鐵咖啡」、「鮮乳」；若無單項明細則留空字串 ""）
 - amount: 正整數台幣金額（數字）
 - category: 從「${catNames || '飲食、交通、購物、居家、娛樂、醫療、保險、其他'}」選一個最合適的分類
 - last4: 若看得出付款卡號末四碼請填入 4 碼字串，否則空字串 ""
@@ -1735,7 +1812,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           if (!Array.isArray(arr) || arr.length === 0) {
             ui.aiError = 'AI 未辨識到任何有效消費明細，請確認圖片清晰或文字包含日期與金額。';
           } else {
-            stageAiPreview(arr, defaultCardId);
+            stageAiPreview(arr, defaultAccKey);
             toast(`AI 已辨識 ${arr.length} 筆明細，請檢查後匯入`);
           }
         } catch (err) {
@@ -1789,14 +1866,14 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                         <button type="button" data-pick-date="aiDate:${idx}" class="field text-left text-xs py-1.5 px-2.5 min-h-[2.35rem] num flex items-center justify-between gap-1" ${it.ignored ? 'disabled' : ''}><span>${esc(it.date)}</span><i data-lucide="calendar" class="w-3.5 h-3.5 text-dim shrink-0"></i></button>
                         <input type="number" data-ai-field="${idx}:amount" class="field text-xs py-1.5 num font-semibold" value="${it.amount}" ${it.ignored ? 'disabled' : ''} />
                       </div>
-                      <input type="text" data-ai-field="${idx}:title" class="field text-xs py-1.5" value="${esc(it.title)}" placeholder="名稱／商家" ${it.ignored ? 'disabled' : ''} />
+                      <input type="text" data-ai-field="${idx}:merchant" class="field text-xs py-1.5" value="${esc(it.merchant || '')}" placeholder="店家（選填）" ${it.ignored ? 'disabled' : ''} />
+                      <input type="text" data-ai-field="${idx}:title" class="field text-xs py-1.5" value="${esc(it.title)}" placeholder="名稱／品項" ${it.ignored ? 'disabled' : ''} />
                       <div class="space-y-1.5">
                         <select data-ai-field="${idx}:category" class="field text-xs py-1.5 w-full" ${it.ignored ? 'disabled' : ''}>
                           ${topCats.map(c => `<option value="${esc(c.name)}" ${it.category === c.name ? 'selected' : ''}>分類：${esc(c.name)}</option>`).join('')}
                         </select>
-                        <select data-ai-field="${idx}:card_id" class="field text-xs py-1.5 w-full" ${it.ignored ? 'disabled' : ''}>
-                          <option value="">未綁定卡片</option>
-                          ${state.cards.map(c => `<option value="${c.id}" ${it.card_id === c.id ? 'selected' : ''}>${esc(c.name)}${c.last4 ? ` (${c.last4})` : ''}</option>`).join('')}
+                        <select data-ai-field="${idx}:acc_key" class="field text-xs py-1.5 w-full" ${it.ignored ? 'disabled' : ''}>
+                          ${buildExpenseAccOptionsHtml(it.acc_key || (it.card_id ? `card:${it.card_id}` : ''), '未選擇支出帳號')}
                         </select>
                       </div>
                       <div class="flex items-center gap-1.5 pt-0.5">
@@ -1884,10 +1961,10 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                 <i data-lucide="camera" class="w-5 h-5 text-dim shrink-0"></i>
                 <div class="min-w-0">
                   <p class="text-xs font-semibold truncate">${ui.aiImageBase64 ? '已選擇圖片（點此更換）' : (ui.aiReadMode === 'invoice' ? '拍攝／上傳電子發票證明聯' : '上傳帳單照片／截圖')}</p>
-                  <p class="text-[11px] text-dim">支援 JPG、PNG，自動壓縮利於辨識</p>
+                  <p class="text-[11px] text-dim">可選擇拍照、圖庫或檔案（JPG／PNG）</p>
                 </div>
               </div>
-              <input type="file" id="inp-stmt-photo" accept="image/*" ${ui.aiReadMode === 'invoice' ? 'capture="environment"' : ''} class="hidden" />
+              <input type="file" id="inp-stmt-photo" accept="image/*" class="hidden" />
               ${ui.aiImageBase64 ? `<button type="button" id="btn-clear-stmt-photo" class="px-2 py-1 min-h-0 rounded-lg bg-danger-soft text-[11px] font-medium shrink-0">移除</button>` : ''}
             </label>
 
@@ -1897,8 +1974,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
 
             <div class="flex items-center gap-2">
               <select id="stmt-card" class="field text-sm flex-1">
-                <option value="">不預設卡片（於檢查表選擇）</option>
-                ${state.cards.map(c => `<option value="${c.id}">${esc(c.name)}${c.last4 ? ` (${c.last4})` : ''}</option>`).join('')}
+                ${buildExpenseAccOptionsHtml('', '不預設支出帳號（於檢查表選擇）')}
               </select>
               <button type="button" id="btn-ai-read" class="px-4 rounded-xl text-sm font-semibold btn-accent shrink-0" ${ui.aiLoading ? 'disabled style="opacity:0.6"' : ''}>
                 ${ui.aiLoading ? '辨識中...' : (ui.aiReadMode === 'invoice' ? '辨識發票' : 'AI 讀取帳單')}
@@ -3435,34 +3511,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           const idx = +aiImpOne.dataset.aiImportOne;
           const it = ui.aiPreview[idx];
           if (it) {
-            const card = it.card_id ? state.cards.find(c => c.id === it.card_id) : null;
-            const tx = {
-              id: nextId(state.transactions),
-              date: it.date || todayStr,
-              title: it.title || '帳單消費',
-              amount: Math.max(1, Math.round(Number(it.amount) || 0)),
-              fee: 0,
-              type: 'expense',
-              method: 'card',
-              card_id: card ? card.id : null,
-              deposit_account_id: null,
-              epay_account_id: null,
-              cash_account_id: null,
-              account_name: card ? card.name : '',
-              transfer_to_name: '',
-              category: it.category || '其他',
-              subcategory: '',
-              merchant: it.title || '',
-              note: 'AI 帳單匯入',
-              tags: '',
-              status: 'confirmed',
-              source: 'statement',
-              billing_status: 'billed',
-              installment_months: 1,
-              installment_billed: [],
-              splits: [],
-              created_at: Date.now()
-            };
+            const tx = buildTxFromAiItem(it, false);
             state.transactions.unshift(tx);
             applyTxEffects(tx, 1);
             ui.aiPreview.splice(idx, 1);
@@ -3498,34 +3547,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           const picked = ui.aiPreview.filter(x => x.checked && !x.ignored);
           if (!picked.length) { toast('請至少勾選一筆紀錄'); return; }
           picked.forEach(it => {
-            const card = it.card_id ? state.cards.find(c => c.id === it.card_id) : null;
-            const tx = {
-              id: nextId(state.transactions),
-              date: it.date || todayStr,
-              title: it.title || '帳單消費',
-              amount: Math.max(1, Math.round(Number(it.amount) || 0)),
-              fee: 0,
-              type: 'expense',
-              method: 'card',
-              card_id: card ? card.id : null,
-              deposit_account_id: null,
-              epay_account_id: null,
-              cash_account_id: null,
-              account_name: card ? card.name : '',
-              transfer_to_name: '',
-              category: it.category || '其他',
-              subcategory: '',
-              merchant: it.title || '',
-              note: asDraft ? 'AI 帳單辨識草稿' : 'AI 帳單匯入',
-              tags: '',
-              status: asDraft ? 'draft' : 'confirmed',
-              source: 'statement',
-              billing_status: 'billed',
-              installment_months: 1,
-              installment_billed: [],
-              splits: [],
-              created_at: Date.now()
-            };
+            const tx = buildTxFromAiItem(it, asDraft);
             state.transactions.unshift(tx);
             if (!asDraft) applyTxEffects(tx, 1);
           });
@@ -3945,9 +3967,16 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           const it = ui.aiPreview[+iStr];
           if (it) {
             if (key === 'amount') it.amount = Math.max(0, Number(t.value) || 0);
-            else if (key === 'card_id') it.card_id = t.value ? +t.value : null;
+            else if (key === 'acc_key') {
+              it.acc_key = t.value || '';
+              it.card_id = it.acc_key.startsWith('card:') ? +it.acc_key.split(':')[1] : null;
+            }
+            else if (key === 'card_id') {
+              it.card_id = t.value ? +t.value : null;
+              it.acc_key = it.card_id ? `card:${it.card_id}` : '';
+            }
             else it[key] = t.value;
-            const dup = findDuplicate({ date: it.date, title: it.title, amount: it.amount, card_id: it.card_id });
+            const dup = findDuplicate({ date: it.date, title: it.title || it.merchant, amount: it.amount, card_id: it.card_id });
             it.duplicate = dup ? { title: dup.title, amount: dup.amount, date: dup.date, source: dup._dupReason || '既有紀錄' } : null;
             renderAdd();
           }
