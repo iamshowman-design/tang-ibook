@@ -129,6 +129,9 @@
     .text-warn { color: var(--warn); }
     .bg-good-soft { background-color: var(--good-soft); color: var(--good); }
     .bg-danger-soft { background-color: var(--danger-soft); color: var(--danger); }
+    .dragging-item { opacity: 0.92; box-shadow: 0 10px 26px rgba(0,0,0,0.25); outline: 2px solid var(--accent); position: relative; z-index: 30; transition: none; }
+    [data-drag-handle] { touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
+    [data-drag-handle]:active { cursor: grabbing; }
     .bg-warn-soft { background-color: var(--warn-soft); color: var(--warn); }
     .border-theme { border-color: var(--border); }
 
@@ -406,9 +409,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V5.6';
-      const APP_UPDATED_AT = '2026-12-21 14:11';
-      const CACHE_VERSION = 'tanji-pwa-v5.6';
+      const APP_VERSION = 'V5.7';
+      const APP_UPDATED_AT = '2026-12-21 14:29';
+      const CACHE_VERSION = 'tanji-pwa-v5.7';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -459,6 +462,7 @@
         aiImageMime: 'image/jpeg',
         aiLoading: false,
         aiError: '',
+        aiReadMode: 'statement', // 'statement' | 'invoice'
         showAiKeyConfig: false,
         showAiHelp: false,
         editingAiKey: false,
@@ -1670,7 +1674,17 @@
         renderAdd();
         try {
           const catNames = state.categories.filter(c => !c.parent_id && c.active).map(c => c.name).join('、');
-          const prompt = `請從提供的台灣信用卡帳單或收據內容中，「逐行、一筆不漏地」萃取出所有正向的消費交易明細（即使是小額如 93 元也要列出；忽略負數繳款/退款、本期應繳總額、最低應繳、信用額度、新增消費小計、合計）。每筆的 date 請優先使用「消費日」（第一欄日期），並注意上方的卡號末四碼標題。
+          const isInv = ui.aiReadMode === 'invoice';
+          const prompt = isInv
+            ? `請從提供的台灣「電子發票證明聯」或消費收據照片／文字中，辨識開立日期、商家名稱與每一項購買明細（品名與小計金額）。若看不出單項明細，請至少回傳一筆總計消費。
+請只回傳合法的 JSON 陣列（不要包含 markdown 標記或其他文字），每個物件包含欄位：
+- date: "YYYY-MM-DD"（民國年請加 1911；若未標示年份，自動預設為今年 ${new Date().getFullYear()} 年）
+- title: "商家名稱 - 品名"（若只有總金額則填商家名稱）
+- amount: 正整數台幣金額（數字）
+- category: 從「${catNames || '飲食、交通、購物、居家、娛樂、醫療、保險、其他'}」選一個最合適的分類
+- last4: 若看得出付款卡號末四碼請填入 4 碼字串，否則空字串 ""
+${text ? '\n發票文字內容：\n' + text.slice(0, 20000) : ''}`
+            : `請從提供的台灣信用卡帳單或收據內容中，「逐行、一筆不漏地」萃取出所有正向的消費交易明細（即使是小額如 93 元也要列出；忽略負數繳款/退款、本期應繳總額、最低應繳、信用額度、新增消費小計、合計）。每筆的 date 請優先使用「消費日」（第一欄日期），並注意上方的卡號末四碼標題。
 請只回傳合法的 JSON 陣列（不要包含 markdown 標記或其他文字），每個物件包含欄位：
 - date: "YYYY-MM-DD"（民國年請加 1911；若明細未標示年份，請自動預設為今年 ${new Date().getFullYear()} 年）
 - title: 消費名稱或商家（字串）
@@ -1840,11 +1854,15 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           <div class="card p-4 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-sm font-bold flex items-center gap-1.5">
-                <i data-lucide="sparkles" class="w-4 h-4"></i>AI 讀取帳單
+                <i data-lucide="sparkles" class="w-4 h-4"></i>AI 讀取帳單／發票
               </h2>
               <button type="button" id="btn-toggle-ai-key" class="text-[11px] font-medium px-2.5 py-1 min-h-0 rounded-lg ${hasKey ? 'bg-good-soft' : 'card-alt'}">
                 ${hasKey ? 'API Key 已設定' : '設定 API Key'}
               </button>
+            </div>
+            <div class="grid grid-cols-2 gap-1 card-alt p-1 rounded-xl">
+              <button type="button" data-ai-mode="statement" class="py-1.5 min-h-[2.25rem] rounded-lg text-xs font-semibold ${ui.aiReadMode !== 'invoice' ? 'btn-accent' : ''}">信用卡帳單</button>
+              <button type="button" data-ai-mode="invoice" class="py-1.5 min-h-[2.25rem] rounded-lg text-xs font-semibold ${ui.aiReadMode === 'invoice' ? 'btn-accent' : ''}">電子發票明細</button>
             </div>
 
             ${ui.showAiKeyConfig ? `
@@ -1865,11 +1883,11 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               <div class="flex items-center gap-2.5 min-w-0">
                 <i data-lucide="camera" class="w-5 h-5 text-dim shrink-0"></i>
                 <div class="min-w-0">
-                  <p class="text-xs font-semibold truncate">${ui.aiImageBase64 ? '已選擇帳單圖片（點此更換）' : '上傳帳單照片／截圖'}</p>
+                  <p class="text-xs font-semibold truncate">${ui.aiImageBase64 ? '已選擇圖片（點此更換）' : (ui.aiReadMode === 'invoice' ? '拍攝／上傳電子發票證明聯' : '上傳帳單照片／截圖')}</p>
                   <p class="text-[11px] text-dim">支援 JPG、PNG，自動壓縮利於辨識</p>
                 </div>
               </div>
-              <input type="file" id="inp-stmt-photo" accept="image/*" class="hidden" />
+              <input type="file" id="inp-stmt-photo" accept="image/*" ${ui.aiReadMode === 'invoice' ? 'capture="environment"' : ''} class="hidden" />
               ${ui.aiImageBase64 ? `<button type="button" id="btn-clear-stmt-photo" class="px-2 py-1 min-h-0 rounded-lg bg-danger-soft text-[11px] font-medium shrink-0">移除</button>` : ''}
             </label>
 
@@ -1883,7 +1901,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                 ${state.cards.map(c => `<option value="${c.id}">${esc(c.name)}${c.last4 ? ` (${c.last4})` : ''}</option>`).join('')}
               </select>
               <button type="button" id="btn-ai-read" class="px-4 rounded-xl text-sm font-semibold btn-accent shrink-0" ${ui.aiLoading ? 'disabled style="opacity:0.6"' : ''}>
-                ${ui.aiLoading ? '辨識中...' : 'AI 讀取帳單'}
+                ${ui.aiLoading ? '辨識中...' : (ui.aiReadMode === 'invoice' ? '辨識發票' : 'AI 讀取帳單')}
               </button>
             </div>
             ${ui.aiError ? `<p class="text-xs text-danger">${esc(ui.aiError)}</p>` : ''}
@@ -2255,8 +2273,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
 
         const rowControls = (group, id, removeKey, label) => `
           <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
-            <button type="button" data-move="${group}:${id}:-1" class="w-9 h-9 min-h-0 rounded-lg card flex items-center justify-center" aria-label="上移"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
-            <button type="button" data-move="${group}:${id}:1" class="w-9 h-9 min-h-0 rounded-lg card flex items-center justify-center" aria-label="下移"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
+            <button type="button" data-drag-handle="1" class="w-9 h-9 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序 ${esc(label)}" title="按住拖曳排序"><i data-lucide="grip-vertical" class="w-4 h-4"></i></button>
             <button type="button" data-edit-acc="${group}:${id}" class="px-2.5 h-9 min-h-0 rounded-lg card text-xs font-medium flex items-center gap-1" aria-label="編輯 ${esc(label)}">編輯</button>
             <button type="button" data-ask-remove="${removeKey}" class="px-2.5 h-9 min-h-0 rounded-lg border border-theme text-xs font-medium text-danger" style="background:transparent;" aria-label="刪除 ${esc(label)}">刪除</button>
           </div>`;
@@ -2380,9 +2397,9 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               <span>現金設定（${cashList.length}）</span>
               <i data-lucide="${ui.expandedCash ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
             </button>
-            ${ui.expandedCash ? `<div class="pt-2 border-t border-theme space-y-2">
+            ${ui.expandedCash ? `<div class="pt-2 border-t border-theme space-y-2" data-drag-list="cash">
               ${cashList.map(a => `
-                <div class="card-alt p-2.5 rounded-xl space-y-2">
+                <div class="card-alt p-2.5 rounded-xl space-y-2" data-drag-id="${a.id}">
                   <div class="flex items-baseline justify-between gap-2">
                     <p class="text-sm font-semibold truncate">${esc(a.name)}</p>
                     <p class="text-xs font-semibold num shrink-0">${fmt(a.balance)}</p>
@@ -2402,13 +2419,13 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               <span>銀行設定（${bankList.length} 家）</span>
               <i data-lucide="${ui.expandedBanks ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
             </button>
-            ${ui.expandedBanks ? `<div class="pt-2 border-t border-theme space-y-2">
+            ${ui.expandedBanks ? `<div class="pt-2 border-t border-theme space-y-2" data-drag-list="banks">
               ${bankList.map(b => {
                 const isOpen = !!ui.expandedBankIds[b.id];
                 const deps = sortByOrder(state.depositAccounts.filter(a => a.bank_id === b.id), state.accountOrder.deposits);
                 const cards = sortByOrder(state.cards.filter(c => c.bank_id === b.id), state.accountOrder.cards);
                 return `
-                  <div class="card-alt p-2.5 rounded-xl space-y-2">
+                  <div class="card-alt p-2.5 rounded-xl space-y-2" data-drag-id="${b.id}">
                     <div class="space-y-2">
                       <button type="button" data-toggle-bank="${b.id}" class="w-full text-left flex items-center justify-between gap-2">
                         <span class="min-w-0 truncate"><span class="text-sm font-semibold">${esc(b.name)}</span><span class="text-xs text-dim ml-1.5">${deps.length} 帳戶 / ${cards.length} 卡</span></span>
@@ -2419,8 +2436,9 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                     ${confirmBar(`bank:${b.id}`, '將移除此銀行與其帳戶、信用卡，交易紀錄保留。', `data-exec-remove="bank:${b.id}"`)}
                     ${isOpen ? `
                       <div class="pl-2 pt-2 border-t border-theme space-y-2">
+                        <div class="space-y-2" data-drag-list="deposits">
                         ${deps.map(a => `
-                          <div class="space-y-1.5 pb-2 border-b border-theme last:border-b-0 last:pb-0">
+                          <div class="space-y-1.5 pb-2 border-b border-theme last:border-b-0 last:pb-0" data-drag-id="${a.id}">
                             <div class="flex items-baseline justify-between gap-2 text-xs">
                               <span class="font-medium truncate">帳戶：${esc(a.name)}${a.last4 ? ` (${esc(a.last4)})` : ''}</span>
                               <span class="num font-semibold shrink-0">${fmt(a.balance)}</span>
@@ -2431,12 +2449,15 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                             </div>
                             ${confirmBar(`dep:${a.id}`, '餘額不計入資產總額，交易紀錄保留。', `data-exec-remove="dep:${a.id}"`)}
                           </div>`).join('')}
+                        </div>
+                        <div class="space-y-2" data-drag-list="cards">
                         ${cards.map(c => `
-                          <div class="space-y-1.5 pb-2 border-b border-theme last:border-b-0 last:pb-0">
+                          <div class="space-y-1.5 pb-2 border-b border-theme last:border-b-0 last:pb-0" data-drag-id="${c.id}">
                             <p class="text-xs font-medium truncate">信用卡：${esc(c.name)}${c.last4 ? ` (${esc(c.last4)})` : ''}</p>
                             ${rowControls('cards', c.id, `card:${c.id}`, c.name)}
                             ${confirmBar(`card:${c.id}`, '未繳金額不計入資產總額，交易紀錄保留。', `data-exec-remove="card:${c.id}"`)}
                           </div>`).join('')}
+                        </div>
                       </div>` : ''}
                   </div>`;
               }).join('')}
@@ -2449,9 +2470,9 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               <span>電子支付設定（${epayList.length}）</span>
               <i data-lucide="${ui.expandedEpay ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
             </button>
-            ${ui.expandedEpay ? `<div class="pt-2 border-t border-theme space-y-2">
+            ${ui.expandedEpay ? `<div class="pt-2 border-t border-theme space-y-2" data-drag-list="epay">
               ${epayList.map(a => `
-                <div class="card-alt p-2.5 rounded-xl space-y-2">
+                <div class="card-alt p-2.5 rounded-xl space-y-2" data-drag-id="${a.id}">
                   <div class="flex items-baseline justify-between gap-2">
                     <p class="text-sm font-semibold truncate">${esc(a.name)}</p>
                     <p class="text-xs font-semibold num shrink-0">${fmt(a.balance)}</p>
@@ -3400,6 +3421,13 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           e.preventDefault(); e.stopPropagation();
           ui.aiImageDataUrl = ''; ui.aiImageBase64 = ''; renderAdd(); return;
         }
+        const aiModeBtn = t.closest('[data-ai-mode]');
+        if (aiModeBtn) {
+          ui.aiReadMode = aiModeBtn.dataset.aiMode === 'invoice' ? 'invoice' : 'statement';
+          ui.aiError = '';
+          renderAdd();
+          return;
+        }
         if (t.closest('#btn-ai-read')) { runAiStatementRead(); return; }
         if (t.closest('#btn-ai-check-all')) { ui.aiPreview.forEach(x => { if (!x.ignored) x.checked = true; }); renderAdd(); return; }
         const aiImpOne = t.closest('[data-ai-import-one]');
@@ -3963,6 +3991,75 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         e.preventDefault(); deferredInstallPrompt = e;
         document.getElementById('btn-pwa-install')?.classList.remove('hidden');
       });
+
+      // --- Pointer Drag-and-Drop Sorting (iOS Touch + Desktop Mouse) ---
+      let dragState = null;
+      document.addEventListener('pointerdown', (e) => {
+        const handle = e.target.closest('[data-drag-handle]');
+        if (!handle) return;
+        const item = handle.closest('[data-drag-id]');
+        const list = item ? item.parentElement?.closest('[data-drag-list]') : null;
+        if (!item || !list) return;
+        const group = list.dataset.dragList;
+        const items = Array.from(list.children).filter(el => el.matches('[data-drag-id]'));
+        if (items.length < 2) return;
+        e.preventDefault();
+        try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+        dragState = {
+          handle,
+          item,
+          list,
+          group,
+          pointerId: e.pointerId,
+          startOrder: items.map(el => +el.dataset.dragId),
+        };
+        item.classList.add('dragging-item');
+      });
+
+      document.addEventListener('pointermove', (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        e.preventDefault();
+        const { list, item } = dragState;
+        const siblings = Array.from(list.children).filter(el => el.matches('[data-drag-id]') && el !== item);
+        const y = e.clientY;
+        let inserted = false;
+        for (const sib of siblings) {
+          const rect = sib.getBoundingClientRect();
+          if (y < rect.top + rect.height / 2) {
+            list.insertBefore(item, sib);
+            inserted = true;
+            break;
+          }
+        }
+        if (!inserted) list.appendChild(item);
+      });
+
+      function endDrag(e) {
+        if (!dragState || (e && e.pointerId !== dragState.pointerId)) return;
+        const { item, list, group, startOrder } = dragState;
+        item.classList.remove('dragging-item');
+        const newLocalOrder = Array.from(list.children)
+          .filter(el => el.matches('[data-drag-id]'))
+          .map(el => +el.dataset.dragId);
+        dragState = null;
+        const changed = newLocalOrder.length === startOrder.length && newLocalOrder.some((v, i) => v !== startOrder[i]);
+        if (!changed) return;
+        const baseList = group === 'cash' ? state.cashAccounts
+          : group === 'banks' ? state.banks
+          : group === 'epay' ? state.epayAccounts
+          : group === 'deposits' ? state.depositAccounts
+          : state.cards;
+        const fullIds = sortByOrder(baseList, state.accountOrder[group]).map(x => x.id);
+        const localSet = new Set(newLocalOrder);
+        let idx = 0;
+        const merged = fullIds.map(id => localSet.has(id) ? newLocalOrder[idx++] : id);
+        state.accountOrder[group] = merged;
+        saveState();
+        renderAll();
+        toast('已更新排序');
+      }
+      document.addEventListener('pointerup', endDrag);
+      document.addEventListener('pointercancel', endDrag);
 
       // Init
       loadState();
