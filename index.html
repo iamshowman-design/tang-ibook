@@ -369,9 +369,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V5.1';
-      const APP_UPDATED_AT = '2026-12-21 10:56';
-      const CACHE_VERSION = 'tanji-pwa-v5.1';
+      const APP_VERSION = 'V5.2';
+      const APP_UPDATED_AT = '2026-12-21 11:03';
+      const CACHE_VERSION = 'tanji-pwa-v5.2';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -482,14 +482,10 @@
           mOpts += `<option value="${m}" ${m === selMonth ? 'selected' : ''}>${m + 1} 月</option>`;
         }
         return `
-          <div class="card-alt p-3 rounded-xl space-y-2.5 border border-theme">
+          <div class="card-alt p-2.5 rounded-xl border border-theme">
             <div class="grid grid-cols-2 gap-2">
-              <select id="${prefix}-ym-year" class="field text-sm py-1.5">${yOpts}</select>
-              <select id="${prefix}-ym-month" class="field text-sm py-1.5">${mOpts}</select>
-            </div>
-            <div class="flex justify-end gap-2">
-              <button type="button" data-ym-cancel="${prefix}" class="px-3 py-1.5 min-h-[2.25rem] rounded-lg card text-xs font-medium">取消</button>
-              <button type="button" data-ym-confirm="${prefix}" class="px-4 py-1.5 min-h-[2.25rem] rounded-lg btn-accent text-xs font-bold">✓ 確認</button>
+              <select id="${prefix}-ym-year" data-ym-sel="${prefix}:year" class="field text-sm py-1.5">${yOpts}</select>
+              <select id="${prefix}-ym-month" data-ym-sel="${prefix}:month" class="field text-sm py-1.5">${mOpts}</select>
             </div>
           </div>`;
       }
@@ -3352,6 +3348,26 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
 
       document.addEventListener('change', (e) => {
         const t = e.target;
+        if (t.dataset && t.dataset.ymSel) {
+          const [p, field] = t.dataset.ymSel.split(':');
+          const val = parseInt(t.value, 10);
+          if (!isNaN(val)) {
+            if (p === 'cal') {
+              if (field === 'year') { ui.calYear = val; ui.calYmYear = val; }
+              else { ui.calMonth = val; ui.calYmMonth = val; }
+              renderOverview(); if (window.lucide) lucide.createIcons();
+            } else if (p === 'monthly') {
+              if (field === 'year') { ui.monthlyYear = val; ui.monthlyYmYear = val; }
+              else { ui.monthlyMonth = val; ui.monthlyYmMonth = val; }
+              renderMonthly(); if (window.lucide) lucide.createIcons();
+            } else if (p === 'dp') {
+              if (field === 'year') { ui.dp.year = val; ui.dp.ymYear = val; }
+              else { ui.dp.month = val; ui.dp.ymMonth = val; }
+              renderDatePicker(); if (window.lucide) lucide.createIcons();
+            }
+          }
+          return;
+        }
         if (t.id === 'f-type' && ui.editingTx) { syncTxFormInputs(); ui.editingTx.type = t.value; renderTxModalBody(); }
         else if (t.id === 'f-cat' && ui.editingTx) { syncTxFormInputs(); ui.editingTx.category = t.value; ui.editingTx.subcategory = ''; renderTxModalBody(); }
         else if (t.id === 'chk-hide-amt') { state.settings.appearance.hideAmounts = t.checked; saveState(); renderAll(); }
