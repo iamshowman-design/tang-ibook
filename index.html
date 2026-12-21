@@ -326,9 +326,13 @@
     <div class="card w-full sm:max-w-xs rounded-t-3xl sm:rounded-2xl p-4 pb-safe-or-5 space-y-3">
       <div class="flex items-center justify-between">
         <button type="button" id="dp-prev" class="w-10 h-10 rounded-xl card-alt flex items-center justify-center" aria-label="上個月"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-        <span id="dp-month-label" class="text-sm font-bold num">2026年 12月</span>
+        <button type="button" data-ym-toggle="dp" class="px-2.5 py-1 min-h-[2.25rem] rounded-xl text-sm font-bold num flex items-center gap-1 hover:opacity-80">
+          <span id="dp-month-label">2026年 12月</span>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-dim"></i>
+        </button>
         <button type="button" id="dp-next" class="w-10 h-10 rounded-xl card-alt flex items-center justify-center" aria-label="下個月"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
       </div>
+      <div id="dp-ym-box" class="hidden"></div>
       <div class="grid grid-cols-7 text-center text-[11px] text-dim font-medium">
         <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
       </div>
@@ -365,9 +369,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V5.0';
-      const APP_UPDATED_AT = '2026-12-21 10:45';
-      const CACHE_VERSION = 'tanji-pwa-v5.0';
+      const APP_VERSION = 'V5.1';
+      const APP_UPDATED_AT = '2026-12-21 10:56';
+      const CACHE_VERSION = 'tanji-pwa-v5.1';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -386,7 +390,13 @@
         calDraftDate: todayStr,
         selectedExpCat: null,
         dismissBackupBannerDate: '',
-        dp: { open: false, year: today.getFullYear(), month: today.getMonth(), draft: todayStr, onConfirm: null },
+        calYmOpen: false,
+        calYmYear: today.getFullYear(),
+        calYmMonth: today.getMonth(),
+        monthlyYmOpen: false,
+        monthlyYmYear: today.getFullYear(),
+        monthlyYmMonth: today.getMonth(),
+        dp: { open: false, year: today.getFullYear(), month: today.getMonth(), draft: todayStr, ymOpen: false, ymYear: today.getFullYear(), ymMonth: today.getMonth(), onConfirm: null },
         overviewExpand: null, // 'income' | 'expense' | null
         monthlyYear: today.getFullYear(),
         monthlyMonth: today.getMonth(),
@@ -460,11 +470,35 @@
         return (Date.now() - Number(state.lastBackupAt)) >= days * 86400000;
       }
 
+      // Reusable inline Year-Month dropdown with「✓ 確認」button
+      function renderYmDropdown(prefix, selYear, selMonth) {
+        const yMin = 2020, yMax = Math.max(2035, today.getFullYear() + 5);
+        let yOpts = '';
+        for (let y = yMin; y <= yMax; y++) {
+          yOpts += `<option value="${y}" ${y === selYear ? 'selected' : ''}>${y} 年</option>`;
+        }
+        let mOpts = '';
+        for (let m = 0; m < 12; m++) {
+          mOpts += `<option value="${m}" ${m === selMonth ? 'selected' : ''}>${m + 1} 月</option>`;
+        }
+        return `
+          <div class="card-alt p-3 rounded-xl space-y-2.5 border border-theme">
+            <div class="grid grid-cols-2 gap-2">
+              <select id="${prefix}-ym-year" class="field text-sm py-1.5">${yOpts}</select>
+              <select id="${prefix}-ym-month" class="field text-sm py-1.5">${mOpts}</select>
+            </div>
+            <div class="flex justify-end gap-2">
+              <button type="button" data-ym-cancel="${prefix}" class="px-3 py-1.5 min-h-[2.25rem] rounded-lg card text-xs font-medium">取消</button>
+              <button type="button" data-ym-confirm="${prefix}" class="px-4 py-1.5 min-h-[2.25rem] rounded-lg btn-accent text-xs font-bold">✓ 確認</button>
+            </div>
+          </div>`;
+      }
+
       // Shared calendar date picker modal (never auto-jumps; requires tapping ✓ 確認)
       function openDatePicker(initialDate, onConfirm) {
         const dStr = /^\d{4}-\d{2}-\d{2}$/.test(initialDate || '') ? initialDate : todayStr;
         const [y, m] = dStr.split('-').map(Number);
-        ui.dp = { open: true, year: y, month: m - 1, draft: dStr, onConfirm };
+        ui.dp = { open: true, year: y, month: m - 1, draft: dStr, ymOpen: false, ymYear: y, ymMonth: m - 1, onConfirm };
         renderDatePicker();
         document.getElementById('date-picker-modal').classList.remove('hidden');
       }
@@ -483,6 +517,16 @@
           html += `<button type="button" data-dp-date="${ds}" class="h-10 rounded-xl text-xs num font-medium transition-colors ${active ? 'btn-accent font-bold' : 'hover:opacity-75'}">${d}</button>`;
         }
         document.getElementById('dp-grid').innerHTML = html;
+        const ymBox = document.getElementById('dp-ym-box');
+        if (ymBox) {
+          if (ui.dp.ymOpen) {
+            ymBox.innerHTML = renderYmDropdown('dp', ui.dp.ymYear, ui.dp.ymMonth);
+            ymBox.classList.remove('hidden');
+          } else {
+            ymBox.innerHTML = '';
+            ymBox.classList.add('hidden');
+          }
+        }
       }
       function closeDatePicker() {
         ui.dp.open = false;
@@ -1026,9 +1070,13 @@
           <div class="card p-4 space-y-3">
             <div class="flex items-center justify-between">
               <button type="button" id="cal-prev" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="上個月"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-              <span class="text-sm font-bold num">${ui.calYear}年 ${ui.calMonth + 1}月</span>
+              <button type="button" data-ym-toggle="cal" class="px-3 py-1.5 min-h-[2.5rem] rounded-xl text-sm font-bold num flex items-center gap-1 hover:opacity-80">
+                <span>${ui.calYear}年 ${ui.calMonth + 1}月</span>
+                <i data-lucide="${ui.calYmOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-dim"></i>
+              </button>
               <button type="button" id="cal-next" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="下個月"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
             </div>
+            ${ui.calYmOpen ? renderYmDropdown('cal', ui.calYmYear, ui.calYmMonth) : ''}
             <div class="grid grid-cols-7 text-center text-[11px] text-dim font-medium">
               <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
             </div>
@@ -1769,10 +1817,16 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const catEntries = Object.entries(s.byCat).sort((a, b) => b[1] - a[1]);
 
         document.getElementById('view-monthly').innerHTML = `
-          <div class="flex items-center justify-between card p-2">
-            <button type="button" id="m-prev" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="上個月"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-            <span class="text-sm font-bold num">${ui.monthlyYear}年 ${ui.monthlyMonth + 1}月</span>
-            <button type="button" id="m-next" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="下個月"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+          <div class="card p-2 space-y-2">
+            <div class="flex items-center justify-between">
+              <button type="button" id="m-prev" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="上個月"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+              <button type="button" data-ym-toggle="monthly" class="px-3 py-1.5 min-h-[2.5rem] rounded-xl text-sm font-bold num flex items-center gap-1 hover:opacity-80">
+                <span>${ui.monthlyYear}年 ${ui.monthlyMonth + 1}月</span>
+                <i data-lucide="${ui.monthlyYmOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-dim"></i>
+              </button>
+              <button type="button" id="m-next" class="w-11 h-11 rounded-xl card-alt flex items-center justify-center" aria-label="下個月"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+            </div>
+            ${ui.monthlyYmOpen ? renderYmDropdown('monthly', ui.monthlyYmYear, ui.monthlyYmMonth) : ''}
           </div>
 
           <div class="grid grid-cols-3 gap-2.5">
@@ -2549,6 +2603,55 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const t = e.target;
 
         // Shared Date Picker Modal events
+        // Year-Month dropdown toggles & confirms (cal / monthly / dp)
+        const ymTog = t.closest('[data-ym-toggle]');
+        if (ymTog) {
+          const p = ymTog.dataset.ymToggle;
+          if (p === 'cal') {
+            ui.calYmOpen = !ui.calYmOpen;
+            ui.calYmYear = ui.calYear; ui.calYmMonth = ui.calMonth;
+            renderOverview(); if (window.lucide) lucide.createIcons();
+          } else if (p === 'monthly') {
+            ui.monthlyYmOpen = !ui.monthlyYmOpen;
+            ui.monthlyYmYear = ui.monthlyYear; ui.monthlyYmMonth = ui.monthlyMonth;
+            renderMonthly(); if (window.lucide) lucide.createIcons();
+          } else if (p === 'dp') {
+            ui.dp.ymOpen = !ui.dp.ymOpen;
+            ui.dp.ymYear = ui.dp.year; ui.dp.ymMonth = ui.dp.month;
+            renderDatePicker(); if (window.lucide) lucide.createIcons();
+          }
+          return;
+        }
+        const ymCancel = t.closest('[data-ym-cancel]');
+        if (ymCancel) {
+          const p = ymCancel.dataset.ymCancel;
+          if (p === 'cal') { ui.calYmOpen = false; renderOverview(); }
+          else if (p === 'monthly') { ui.monthlyYmOpen = false; renderMonthly(); }
+          else if (p === 'dp') { ui.dp.ymOpen = false; renderDatePicker(); }
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+        const ymConf = t.closest('[data-ym-confirm]');
+        if (ymConf) {
+          const p = ymConf.dataset.ymConfirm;
+          const yVal = parseInt(document.getElementById(`${p}-ym-year`)?.value, 10);
+          const mVal = parseInt(document.getElementById(`${p}-ym-month`)?.value, 10);
+          if (!isNaN(yVal) && !isNaN(mVal)) {
+            if (p === 'cal') {
+              ui.calYear = yVal; ui.calMonth = mVal; ui.calYmOpen = false;
+              renderOverview();
+            } else if (p === 'monthly') {
+              ui.monthlyYear = yVal; ui.monthlyMonth = mVal; ui.monthlyYmOpen = false;
+              renderMonthly();
+            } else if (p === 'dp') {
+              ui.dp.year = yVal; ui.dp.month = mVal; ui.dp.ymOpen = false;
+              renderDatePicker();
+            }
+            if (window.lucide) lucide.createIcons();
+          }
+          return;
+        }
+
         if (t.closest('#dp-prev')) { ui.dp.month--; if (ui.dp.month < 0) { ui.dp.month = 11; ui.dp.year--; } renderDatePicker(); return; }
         if (t.closest('#dp-next')) { ui.dp.month++; if (ui.dp.month > 11) { ui.dp.month = 0; ui.dp.year++; } renderDatePicker(); return; }
         const dpDay = t.closest('[data-dp-date]');
