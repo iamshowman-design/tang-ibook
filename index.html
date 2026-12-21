@@ -366,9 +366,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V5.4';
-      const APP_UPDATED_AT = '2026-12-21 11:33';
-      const CACHE_VERSION = 'tanji-pwa-v5.4';
+      const APP_VERSION = 'V5.5';
+      const APP_UPDATED_AT = '2026-12-21 11:48';
+      const CACHE_VERSION = 'tanji-pwa-v5.5';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -386,6 +386,8 @@
         selectedDate: todayStr,
         calDraftDate: todayStr,
         selectedExpCat: null,
+        pieMode: 'expense', // 'expense' | 'income'
+        accBankOpen: {}, // bankId -> boolean (overrides default)
         dismissBackupBannerDate: '',
         calYmOpen: false,
         calYmYear: today.getFullYear(),
@@ -1046,6 +1048,24 @@
             ${expandHtml}
           </div>
 
+          ${(() => {
+            const bTotal = Number(state.settings.budgets?.monthlyTotal) || 0;
+            if (bTotal <= 0) return '';
+            const pct = (mStats.expense / bTotal) * 100;
+            const barColor = pct > 100 ? 'var(--danger)' : (pct >= 80 ? 'var(--warn)' : 'var(--good)');
+            return `
+              <div class="card p-3.5 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold">${ui.calMonth + 1}月總預算進度</span>
+                  <span class="num font-semibold">${fmt(mStats.expense)} / ${fmt(bTotal)} (${pct.toFixed(0)}%)</span>
+                </div>
+                <div class="h-2 rounded-full card-alt overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-300" style="width:${Math.min(100, pct)}%;background:${barColor}"></div>
+                </div>
+                <p class="text-[11px] text-dim num">${mStats.expense > bTotal ? `已超支 ${fmt(mStats.expense - bTotal)}` : `剩餘 ${fmt(bTotal - mStats.expense)}`}</p>
+              </div>`;
+          })()}
+
           ${isBackupOverdue() ? `
             <div class="card p-3.5 flex items-center justify-between gap-2 bg-warn-soft border-0">
               <div class="min-w-0">
@@ -1347,30 +1367,37 @@
               </button>`;
           }).join('');
 
+          const defaultOpen = bInfo.unpaid > 0 || depTotal > 0;
+          const isBankOpen = ui.accBankOpen[b.id] !== undefined ? ui.accBankOpen[b.id] : defaultOpen;
           return `
             <div class="card p-4 space-y-2.5">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <h3 class="text-base font-bold">${esc(b.name)}</h3>
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" data-toggle-acc-bank="${b.id}" class="flex-1 text-left min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <h3 class="text-base font-bold truncate">${esc(b.name)}</h3>
+                    <i data-lucide="${isBankOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-dim shrink-0"></i>
+                  </div>
                   <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-dim mt-0.5 num">
                     ${deps.length ? `<span>帳戶 ${fmt(depTotal)}</span>` : ''}
                     ${hasCards ? `<span>目前消費金額 <strong class="${bInfo.unpaid > 0 ? 'text-danger' : 'text-good'}">${fmt(bInfo.unpaid)}</strong></span>` : ''}
                     ${bInfo.repaid > 0 ? `<span class="text-good">已還款 ${fmt(bInfo.repaid)}</span>` : ''}
                   </div>
-                </div>
+                </button>
                 <button type="button" data-open-pay-bank="${b.id}" class="px-3 rounded-xl text-xs font-semibold ${hasCards ? 'btn-accent' : 'btn-accent-soft'} shrink-0">
                   ${hasCards ? '繳卡費' : '轉帳'}
                 </button>
               </div>
-              ${deps.length ? `<div class="pt-2 border-t border-theme"><p class="text-[11px] font-semibold text-dim">帳戶</p><div class="divide-y divide-[var(--border)]">${depRows}</div></div>` : ''}
-              ${hasCards ? `
-                <div class="pt-2 border-t border-theme">
-                  <div class="flex items-center justify-between">
-                    <p class="text-[11px] font-semibold text-dim">信用卡</p>
-                    <button type="button" data-open-acc="bankCards:${b.id}" class="text-[11px] font-semibold py-0.5 px-2 min-h-0 rounded-lg btn-accent-soft">全部刷卡明細</button>
-                  </div>
-                  <div class="divide-y divide-[var(--border)]">${cardRows}</div>
-                </div>` : ''}
+              ${isBankOpen ? `
+                ${deps.length ? `<div class="pt-2 border-t border-theme"><p class="text-[11px] font-semibold text-dim">帳戶</p><div class="divide-y divide-[var(--border)]">${depRows}</div></div>` : ''}
+                ${hasCards ? `
+                  <div class="pt-2 border-t border-theme">
+                    <div class="flex items-center justify-between">
+                      <p class="text-[11px] font-semibold text-dim">信用卡</p>
+                      <button type="button" data-open-acc="bankCards:${b.id}" class="text-[11px] font-semibold py-0.5 px-2 min-h-0 rounded-lg btn-accent-soft">全部刷卡明細</button>
+                    </div>
+                    <div class="divide-y divide-[var(--border)]">${cardRows}</div>
+                  </div>` : ''}
+              ` : ''}
             </div>`;
         }).join('');
 
@@ -1667,11 +1694,11 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                         <input type="number" data-ai-field="${idx}:amount" class="field text-xs py-1.5 num font-semibold" value="${it.amount}" ${it.ignored ? 'disabled' : ''} />
                       </div>
                       <input type="text" data-ai-field="${idx}:title" class="field text-xs py-1.5" value="${esc(it.title)}" placeholder="名稱／商家" ${it.ignored ? 'disabled' : ''} />
-                      <div class="grid grid-cols-2 gap-2">
-                        <select data-ai-field="${idx}:category" class="field text-xs py-1.5" ${it.ignored ? 'disabled' : ''}>
-                          ${topCats.map(c => `<option value="${esc(c.name)}" ${it.category === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+                      <div class="space-y-1.5">
+                        <select data-ai-field="${idx}:category" class="field text-xs py-1.5 w-full" ${it.ignored ? 'disabled' : ''}>
+                          ${topCats.map(c => `<option value="${esc(c.name)}" ${it.category === c.name ? 'selected' : ''}>分類：${esc(c.name)}</option>`).join('')}
                         </select>
-                        <select data-ai-field="${idx}:card_id" class="field text-xs py-1.5" ${it.ignored ? 'disabled' : ''}>
+                        <select data-ai-field="${idx}:card_id" class="field text-xs py-1.5 w-full" ${it.ignored ? 'disabled' : ''}>
                           <option value="">未綁定卡片</option>
                           ${state.cards.map(c => `<option value="${c.id}" ${it.card_id === c.id ? 'selected' : ''}>${esc(c.name)}${c.last4 ? ` (${c.last4})` : ''}</option>`).join('')}
                         </select>
@@ -1803,7 +1830,9 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           return true;
         });
 
-        const catEntries = Object.entries(s.byCat).sort((a, b) => b[1] - a[1]);
+        const pieMap = ui.pieMode === 'income' ? s.incByCat : s.byCat;
+        const pieTotal = ui.pieMode === 'income' ? s.income : s.expense;
+        const catEntries = Object.entries(pieMap).sort((a, b) => b[1] - a[1]);
 
         document.getElementById('view-monthly').innerHTML = `
           <div class="card p-2 space-y-2">
@@ -1847,34 +1876,37 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           </div>
 
           <div class="card p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="text-sm font-bold">支出分類佔比</h2>
-              <span class="text-[11px] text-dim">點擊圖表或項目查看明細</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-bold">${ui.pieMode === 'income' ? '收入' : '支出'}分類佔比</h2>
+              <div class="flex gap-1 card-alt p-1 rounded-xl">
+                <button type="button" data-pie-mode="expense" class="px-3 py-1 min-h-0 rounded-lg text-xs font-medium ${ui.pieMode === 'expense' ? 'btn-accent' : ''}">支出</button>
+                <button type="button" data-pie-mode="income" class="px-3 py-1 min-h-0 rounded-lg text-xs font-medium ${ui.pieMode === 'income' ? 'btn-accent' : ''}">收入</button>
+              </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
               <div class="relative h-52"><canvas id="chart-cat-pie"></canvas></div>
               <div class="space-y-1.5 text-xs">
                 ${catEntries.length ? catEntries.map(([name, val], i) => {
-                  const pct = s.expense > 0 ? (val / s.expense) * 100 : 0;
+                  const pct = pieTotal > 0 ? (val / pieTotal) * 100 : 0;
                   const active = ui.selectedExpCat === name;
                   return `<button type="button" data-exp-cat="${esc(name)}" class="w-full text-left p-2 -mx-2 rounded-xl space-y-1 transition-colors ${active ? 'card-alt ring-1' : 'hover:opacity-80'}" style="${active ? 'border-color:var(--accent);--tw-ring-color:var(--accent);' : ''}">
                     <div class="flex justify-between"><span class="flex items-center gap-1.5 font-medium"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${CHART_COLORS[i % CHART_COLORS.length]}"></span>${esc(name)}</span><span class="num font-semibold">${fmt(val)} (${pct.toFixed(1)}%)</span></div>
                     <div class="h-1.5 rounded-full card-alt overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${CHART_COLORS[i % CHART_COLORS.length]}"></div></div>
                   </button>`;
-                }).join('') : '<p class="text-dim">本月尚無支出</p>'}
+                }).join('') : `<p class="text-dim">本月尚無${ui.pieMode === 'income' ? '收入' : '支出'}</p>`}
               </div>
             </div>
             ${ui.selectedExpCat ? (() => {
               const catTxs = s.txs.filter(t => {
                 if (ui.selectedExpCat === '手續費' && (t.fee || 0) > 0) return true;
-                if (t.type !== 'expense') return false;
+                if (t.type !== (ui.pieMode === 'income' ? 'income' : 'expense')) return false;
                 if (Array.isArray(t.splits) && t.splits.length >= 2) return t.splits.some(sp => sp.category === ui.selectedExpCat);
                 return (t.category || '未分類') === ui.selectedExpCat;
               });
               return `
                 <div class="pt-3 border-t border-theme space-y-2">
                   <div class="flex items-center justify-between">
-                    <h3 class="text-xs font-bold">「${esc(ui.selectedExpCat)}」消費紀錄（${catTxs.length} 筆）</h3>
+                    <h3 class="text-xs font-bold">「${esc(ui.selectedExpCat)}」${ui.pieMode === 'income' ? '收入' : '消費'}紀錄（${catTxs.length} 筆）</h3>
                     <button type="button" id="btn-close-exp-cat" class="text-[11px] px-2.5 py-1 min-h-0 rounded-lg card-alt font-medium">收合</button>
                   </div>
                   <div class="divide-y divide-[var(--border)]">
@@ -2191,32 +2223,68 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             </div>` : ''}
           </div>
 
-          <!-- 定期項目 -->
+          <!-- 每月總預算 -->
+          <div class="card p-4 space-y-2.5">
+            <h2 class="text-sm font-bold">每月總預算</h2>
+            <div class="flex gap-2">
+              <input type="number" id="inp-monthly-budget" min="0" step="500" inputmode="numeric" class="field text-sm num flex-1" value="${state.settings.budgets?.monthlyTotal || ''}" placeholder="未設定（輸入金額如 25000）" />
+              <button type="button" id="btn-save-monthly-budget" class="px-4 rounded-xl text-xs font-semibold btn-accent shrink-0">儲存</button>
+            </div>
+          </div>
+
+          <!-- 定期項目（支援新增／停用／刪除） -->
           <div class="card p-4 space-y-2">
             <button type="button" id="btn-toggle-rec" class="w-full flex items-center justify-between text-sm font-bold">
               <span>定期項目（${state.recurringItems.length}）</span>
               <i data-lucide="${ui.expandedRecurring ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
             </button>
-            ${ui.expandedRecurring ? `<div class="pt-2 border-t border-theme space-y-2">
+            ${ui.expandedRecurring ? `<div class="pt-2 border-t border-theme space-y-2.5">
               ${state.recurringItems.map(r => `
-                <div class="card-alt p-2.5 rounded-xl flex items-center justify-between text-xs">
-                  <div>
-                    <p class="font-semibold">${esc(r.title)} · ${fmt(r.amount)}</p>
+                <div class="card-alt p-2.5 rounded-xl flex items-center justify-between gap-2 text-xs">
+                  <div class="min-w-0">
+                    <p class="font-semibold truncate">${esc(r.title)} · ${fmt(r.amount)}</p>
                     <p class="text-dim">${r.type === 'income' ? '預計收入' : '支出草稿'} · 下次 ${esc(r.next_date)}</p>
                   </div>
-                  <span class="px-2 py-0.5 rounded-full ${r.active ? 'bg-good-soft' : 'card'}">${r.active ? '啟用' : '停用'}</span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-rec-toggle="${r.id}" class="px-2 py-1 min-h-[2rem] rounded-lg font-medium ${r.active ? 'bg-good-soft' : 'card'}">${r.active ? '啟用' : '停用'}</button>
+                    <button type="button" data-rec-del="${r.id}" class="w-8 h-8 min-h-0 rounded-lg bg-danger-soft flex items-center justify-center" aria-label="刪除"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  </div>
                 </div>`).join('')}
+              <div class="pt-2 border-t border-theme space-y-2">
+                <p class="text-[11px] font-semibold text-dim">新增定期項目</p>
+                <div class="grid grid-cols-2 gap-2">
+                  <input type="text" id="inp-rec-title" class="field text-xs" placeholder="名稱（如：房租）" />
+                  <input type="number" id="inp-rec-amt" class="field text-xs num" placeholder="金額" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <select id="sel-rec-type" class="field text-xs">
+                    <option value="expense">支出</option>
+                    <option value="income">收入</option>
+                  </select>
+                  <button type="button" id="btn-add-rec" class="rounded-xl text-xs font-semibold btn-accent">+ 新增</button>
+                </div>
+              </div>
             </div>` : ''}
           </div>
 
-          <!-- 分類管理 -->
+          <!-- 分類管理（支援新增／停用／刪除） -->
           <div class="card p-4 space-y-2">
             <button type="button" id="btn-toggle-cats" class="w-full flex items-center justify-between text-sm font-bold">
               <span>分類管理（${topCats.length} 大類）</span>
               <i data-lucide="${ui.expandedCats ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
             </button>
-            ${ui.expandedCats ? `<div class="pt-2 border-t border-theme flex flex-wrap gap-1.5">
-              ${topCats.map(c => `<span class="text-xs px-2.5 py-1 rounded-lg card-alt">${esc(c.name)}</span>`).join('')}
+            ${ui.expandedCats ? `<div class="pt-2 border-t border-theme space-y-2.5">
+              <div class="flex flex-wrap gap-1.5">
+                ${topCats.map(c => `
+                  <div class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs ${c.active ? 'card-alt' : 'card opacity-55'}">
+                    <span>${esc(c.name)}</span>
+                    <button type="button" data-cat-del="${c.id}" class="text-danger font-bold ml-1 min-h-0 px-0.5" title="移除分類">×</button>
+                  </div>`).join('')}
+              </div>
+              <div class="flex gap-2 pt-1">
+                <input type="text" id="inp-new-cat" maxlength="12" class="field text-xs flex-1" placeholder="輸入新分類名稱" />
+                <button type="button" id="btn-add-cat" class="px-4 rounded-xl text-xs font-semibold btn-accent shrink-0">+ 新增</button>
+              </div>
             </div>` : ''}
           </div>
 
@@ -2248,7 +2316,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                 匯入 JSON 備份
                 <input type="file" id="inp-import-json" accept="application/json" class="hidden" />
               </label>
-              <button type="button" id="btn-reset-seed" class="rounded-xl text-xs font-medium card-alt">清空並重設為空白</button>
+
               <button type="button" id="btn-dl-manifest" class="rounded-xl text-xs font-medium card-alt">下載 manifest.json</button>
               <button type="button" id="btn-dl-sw" class="rounded-xl text-xs font-medium card-alt">下載 sw.js</button>
             </div>
@@ -2268,6 +2336,9 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                     </div>`).join('')}
                 </div>`;
             })()}
+            <div class="pt-2 border-t border-theme">
+              <button type="button" id="btn-reset-seed" class="w-full rounded-xl text-xs font-semibold bg-danger-soft">清空並重設為空白</button>
+            </div>
           </div>
 
           <!-- 版本資訊 -->
@@ -2770,6 +2841,77 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           ui.dismissBackupBannerDate = todayStr;
           renderOverview();
           return;
+        }
+
+        // Toggle collapsible bank card in Accounts first level
+        const togAccBank = t.closest('[data-toggle-acc-bank]');
+        if (togAccBank) {
+          const bid = +togAccBank.dataset.toggleAccBank;
+          const cardData = computeCardSummaries();
+          const bInfo = cardData.byBank[bid];
+          const deps = state.depositAccounts.filter(a => a.bank_id === bid);
+          const depTotal = deps.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+          const cur = ui.accBankOpen[bid] !== undefined ? ui.accBankOpen[bid] : ((bInfo?.unpaid || 0) > 0 || depTotal > 0);
+          ui.accBankOpen[bid] = !cur;
+          renderAccounts();
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        // Toggle Monthly Pie Mode (expense / income)
+        const pieModeBtn = t.closest('[data-pie-mode]');
+        if (pieModeBtn) {
+          ui.pieMode = pieModeBtn.dataset.pieMode;
+          ui.selectedExpCat = null;
+          renderMonthly();
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        // Save Monthly Total Budget
+        if (t.closest('#btn-save-monthly-budget')) {
+          const raw = (document.getElementById('inp-monthly-budget')?.value || '').trim();
+          const val = raw === '' ? null : Math.max(0, parseInt(raw, 10) || 0);
+          state.settings.budgets.monthlyTotal = val;
+          saveState();
+          toast(val ? `已設定每月總預算 ${fmt(val)}` : '已清除每月總預算');
+          return;
+        }
+
+        // Recurring item CRUD
+        if (t.closest('#btn-add-rec')) {
+          const title = (document.getElementById('inp-rec-title')?.value || '').trim();
+          const amt = Math.max(0, parseInt(document.getElementById('inp-rec-amt')?.value, 10) || 0);
+          const type = document.getElementById('sel-rec-type')?.value || 'expense';
+          if (!title || amt <= 0) { toast('請輸入名稱與大於 0 的金額'); return; }
+          state.recurringItems.push({ id: nextId(state.recurringItems), title, amount: amt, type, method: 'cash', frequency: 'monthly', next_date: todayStr, active: 1 });
+          saveState(); renderSettings(); if (window.lucide) lucide.createIcons(); toast('已新增定期項目'); return;
+        }
+        const recTog = t.closest('[data-rec-toggle]');
+        if (recTog) {
+          const r = state.recurringItems.find(x => x.id === +recTog.dataset.recToggle);
+          if (r) { r.active = r.active ? 0 : 1; saveState(); renderSettings(); if (window.lucide) lucide.createIcons(); }
+          return;
+        }
+        const recDel = t.closest('[data-rec-del]');
+        if (recDel) {
+          state.recurringItems = state.recurringItems.filter(x => x.id !== +recDel.dataset.recDel);
+          saveState(); renderSettings(); if (window.lucide) lucide.createIcons(); toast('已刪除定期項目'); return;
+        }
+
+        // Category CRUD
+        if (t.closest('#btn-add-cat')) {
+          const name = (document.getElementById('inp-new-cat')?.value || '').trim();
+          if (!name) { toast('請輸入分類名稱'); return; }
+          if (state.categories.some(c => !c.parent_id && c.name === name)) { toast('已有相同分類'); return; }
+          state.categories.push({ id: nextId(state.categories), name, parent_id: null, sort_order: state.categories.length, active: 1 });
+          saveState(); renderSettings(); if (window.lucide) lucide.createIcons(); toast(`已新增分類「${name}」`); return;
+        }
+        const catDel = t.closest('[data-cat-del]');
+        if (catDel) {
+          const cid = +catDel.dataset.catDel;
+          state.categories = state.categories.filter(c => c.id !== cid);
+          saveState(); renderSettings(); if (window.lucide) lucide.createIcons(); toast('已移除分類'); return;
         }
 
         // Monthly expense category drill-down
