@@ -338,11 +338,8 @@
       </div>
       <div id="dp-grid" class="grid grid-cols-7 gap-1"></div>
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-theme">
-        <span id="dp-selected-label" class="text-xs text-dim num"></span>
-        <div class="flex gap-2">
-          <button type="button" id="dp-cancel" class="px-3.5 py-2 min-h-[2.5rem] rounded-xl text-xs font-medium card-alt">取消</button>
-          <button type="button" id="dp-confirm" class="px-4 py-2 min-h-[2.5rem] rounded-xl text-xs font-bold btn-accent flex items-center gap-1">✓ 確認</button>
-        </div>
+        <button type="button" id="dp-today" class="px-3.5 py-2 min-h-[2.25rem] rounded-xl text-xs font-semibold btn-accent-soft">今天</button>
+        <button type="button" id="dp-cancel" class="px-3.5 py-2 min-h-[2.25rem] rounded-xl text-xs font-medium card-alt">關閉</button>
       </div>
     </div>
   </div>
@@ -369,9 +366,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V5.2';
-      const APP_UPDATED_AT = '2026-12-21 11:03';
-      const CACHE_VERSION = 'tanji-pwa-v5.2';
+      const APP_VERSION = 'V5.4';
+      const APP_UPDATED_AT = '2026-12-21 11:33';
+      const CACHE_VERSION = 'tanji-pwa-v5.4';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -421,6 +418,7 @@
         aiLoading: false,
         aiError: '',
         showAiKeyConfig: false,
+        showAiHelp: false,
         expandedAddAccount: false,
         addAccountKind: '',
         addAccountBankId: '',
@@ -501,7 +499,6 @@
       function renderDatePicker() {
         const { year, month, draft } = ui.dp;
         document.getElementById('dp-month-label').textContent = `${year}年 ${month + 1}月`;
-        document.getElementById('dp-selected-label').textContent = `已選：${draft}`;
         const firstDay = new Date(year, month, 1).getDay();
         const daysInMonth = new Date(year, month + 1, 0).getDate();
         const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
@@ -1009,7 +1006,7 @@
           const hasTx = state.transactions.some(t => t.status === 'confirmed' && t.date === ds);
           const hasDraft = state.transactions.some(t => t.status === 'draft' && t.date === ds);
           const isDue = dueDays.has(d);
-          const isActive = (ui.calDraftDate || ui.selectedDate) === ds;
+          const isActive = ui.selectedDate === ds;
           calCells += `
             <button type="button" data-cal-date="${ds}" class="cal-cell flex flex-col items-center justify-center p-1 ${isActive ? 'active font-bold' : ''}">
               <span class="text-xs num">${d}</span>
@@ -1077,18 +1074,14 @@
               <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
             </div>
             <div class="grid grid-cols-7 gap-1">${calCells}</div>
-            ${ui.calDraftDate !== ui.selectedDate ? `
-              <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl card-alt">
-                <span class="text-xs font-medium num">已選取：${ui.calDraftDate}</span>
-                <div class="flex gap-1.5">
-                  <button type="button" id="cal-cancel-draft" class="px-3 py-1.5 min-h-[2.25rem] rounded-lg card text-xs font-medium">取消</button>
-                  <button type="button" id="cal-confirm-draft" class="px-3.5 py-1.5 min-h-[2.25rem] rounded-lg btn-accent text-xs font-bold">✓ 確認</button>
-                </div>
-              </div>` : ''}
-            <div class="flex items-center justify-center gap-4 text-[11px] text-dim pt-1">
-              <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--accent)"></span>紀錄</span>
-              <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--warn)"></span>草稿</span>
-              <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--danger)"></span>繳款日</span>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <div class="flex items-center gap-3 text-[11px] text-dim">
+                <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--accent)"></span>紀錄</span>
+                <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--warn)"></span>草稿</span>
+                <span class="flex items-center gap-1"><span class="cal-dot" style="background:var(--danger)"></span>繳款日</span>
+              </div>
+              <button type="button" id="cal-goto-today" class="px-3 py-1 min-h-[2rem] rounded-lg btn-accent-soft text-[11px] font-semibold">今天</button>
             </div>
           </div>
 
@@ -2037,17 +2030,21 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
 
           <!-- AI API Key 設定與說明 -->
           <div class="card p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <h2 class="text-sm font-bold flex items-center gap-1.5"><i data-lucide="sparkles" class="w-4 h-4"></i>AI 辨識與 API Key 設定</h2>
-              <span class="text-[11px] px-2 py-0.5 rounded-full ${(state.settings.geminiApiKey || '').trim() ? 'bg-good-soft' : 'card-alt'}">${(state.settings.geminiApiKey || '').trim() ? '已設定' : '未設定'}</span>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <h2 class="text-sm font-bold flex items-center gap-1.5 truncate"><i data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>AI 辨識與 API Key</h2>
+                <button type="button" id="btn-toggle-ai-help" class="w-7 h-7 min-h-0 rounded-full card-alt flex items-center justify-center text-xs font-bold shrink-0" title="查看取得說明" aria-label="查看取得 API Key 說明">i</button>
+              </div>
+              <span class="text-[11px] px-2 py-0.5 rounded-full shrink-0 ${(state.settings.geminiApiKey || '').trim() ? 'bg-good-soft' : 'card-alt'}">${(state.settings.geminiApiKey || '').trim() ? '已設定' : '未設定'}</span>
             </div>
-            <div class="card-alt p-3 rounded-xl text-xs text-dim space-y-1 leading-relaxed">
-              <p class="font-semibold text-[var(--text)]">如何自行取得 Gemini API Key：</p>
-              <p>1. 前往 <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="underline font-semibold" style="color:var(--accent)">Google AI Studio</a> 並登入 Google 帳號。</p>
-              <p>2. 點選「Create API key」建立金鑰（通常為 <code class="font-mono">AIza...</code> 開頭）。</p>
-              <p>3. 複製後貼上到下方欄位按儲存即可使用「照片 AI 辨識」。</p>
-              <p class="pt-1 text-[11px]">※ 金鑰只儲存在此手機本機瀏覽器，不會上傳至 GitHub，也不會與他人共用額度。未填金鑰時，文字帳單仍可免 Key 解析。</p>
-            </div>
+            ${ui.showAiHelp ? `
+              <div class="card-alt p-3 rounded-xl text-xs text-dim space-y-1 leading-relaxed">
+                <p class="font-semibold text-[var(--text)]">如何自行取得 Gemini API Key：</p>
+                <p>1. 前往 <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="underline font-semibold" style="color:var(--accent)">Google AI Studio</a> 並登入 Google 帳號。</p>
+                <p>2. 點選「Create API key」建立金鑰（通常為 <code class="font-mono">AIza...</code> 開頭）。</p>
+                <p>3. 複製後貼上到下方欄位按儲存即可使用「照片 AI 辨識」。</p>
+                <p class="pt-1 text-[11px]">※ 金鑰只儲存在此手機本機瀏覽器，不會上傳至 GitHub，也不會與他人共用額度。未填金鑰時，文字帳單仍可免 Key 解析。</p>
+              </div>` : ''}
             <div class="flex gap-2">
               <input type="password" id="inp-set-ai-key" class="field text-xs flex-1" value="${esc(state.settings.geminiApiKey || '')}" placeholder="貼上 AIza... 開頭的 API Key" />
               <button type="button" id="btn-set-save-ai-key" class="px-4 rounded-xl text-xs font-semibold btn-accent shrink-0">儲存</button>
@@ -2651,7 +2648,19 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         if (t.closest('#dp-prev')) { ui.dp.month--; if (ui.dp.month < 0) { ui.dp.month = 11; ui.dp.year--; } renderDatePicker(); return; }
         if (t.closest('#dp-next')) { ui.dp.month++; if (ui.dp.month > 11) { ui.dp.month = 0; ui.dp.year++; } renderDatePicker(); return; }
         const dpDay = t.closest('[data-dp-date]');
-        if (dpDay) { ui.dp.draft = dpDay.dataset.dpDate; renderDatePicker(); return; }
+        if (dpDay) {
+          const val = dpDay.dataset.dpDate;
+          const cb = ui.dp.onConfirm;
+          closeDatePicker();
+          if (typeof cb === 'function') cb(val);
+          return;
+        }
+        if (t.closest('#dp-today')) {
+          const cb = ui.dp.onConfirm;
+          closeDatePicker();
+          if (typeof cb === 'function') cb(todayStr);
+          return;
+        }
         if (t.closest('#dp-cancel') || t.id === 'date-picker-modal') { closeDatePicker(); return; }
         if (t.closest('#dp-confirm')) {
           const val = ui.dp.draft;
@@ -2664,9 +2673,25 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         if (pickBtn) {
           const kind = pickBtn.dataset.pickDate;
           if (kind === 'accStart') {
-            openDatePicker(ui.accCustomStart || todayStr, v => { ui.accCustomStart = v; renderAccounts(); if (window.lucide) lucide.createIcons(); });
+            openDatePicker(ui.accCustomStart || todayStr, v => {
+              ui.accCustomStart = v;
+              if (ui.accCustomEnd && v > ui.accCustomEnd) {
+                ui.accCustomStart = ui.accCustomEnd;
+                ui.accCustomEnd = v;
+                toast('已自動對調起迄日期');
+              }
+              renderAccounts(); if (window.lucide) lucide.createIcons();
+            });
           } else if (kind === 'accEnd') {
-            openDatePicker(ui.accCustomEnd || todayStr, v => { ui.accCustomEnd = v; renderAccounts(); if (window.lucide) lucide.createIcons(); });
+            openDatePicker(ui.accCustomEnd || todayStr, v => {
+              ui.accCustomEnd = v;
+              if (ui.accCustomStart && v < ui.accCustomStart) {
+                ui.accCustomEnd = ui.accCustomStart;
+                ui.accCustomStart = v;
+                toast('已自動對調起迄日期');
+              }
+              renderAccounts(); if (window.lucide) lucide.createIcons();
+            });
           } else if (kind === 'txDate') {
             const cur = document.getElementById('f-date')?.value || todayStr;
             openDatePicker(cur, v => {
@@ -2711,6 +2736,14 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           saveState();
           renderAll();
           toast(`已更新標題為「${val}」`);
+          return;
+        }
+
+        // Toggle API Key help tooltip panel
+        if (t.closest('#btn-toggle-ai-help')) {
+          ui.showAiHelp = !ui.showAiHelp;
+          renderSettings();
+          if (window.lucide) lucide.createIcons();
           return;
         }
 
@@ -2800,20 +2833,20 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         if (t.closest('#cal-next')) { ui.calMonth++; if (ui.calMonth > 11) { ui.calMonth = 0; ui.calYear++; } renderAll(); return; }
         const calBtn = t.closest('[data-cal-date]');
         if (calBtn) {
-          ui.calDraftDate = calBtn.dataset.calDate;
-          renderOverview();
-          if (window.lucide) lucide.createIcons();
-          return;
-        }
-        if (t.closest('#cal-confirm-draft')) {
-          ui.selectedDate = ui.calDraftDate;
-          renderOverview();
-          if (window.lucide) lucide.createIcons();
-          document.getElementById('cal-day-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          return;
-        }
-        if (t.closest('#cal-cancel-draft')) {
+          ui.selectedDate = calBtn.dataset.calDate;
           ui.calDraftDate = ui.selectedDate;
+          renderOverview();
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+        if (t.closest('#cal-goto-today')) {
+          ui.calYear = today.getFullYear();
+          ui.calMonth = today.getMonth();
+          ui.calYmYear = ui.calYear;
+          ui.calYmMonth = ui.calMonth;
+          ui.calYmOpen = false;
+          ui.selectedDate = todayStr;
+          ui.calDraftDate = todayStr;
           renderOverview();
           if (window.lucide) lucide.createIcons();
           return;
