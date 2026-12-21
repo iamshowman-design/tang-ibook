@@ -436,9 +436,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V6.1';
-      const APP_UPDATED_AT = '2026-12-21 20:10';
-      const CACHE_VERSION = 'tanji-pwa-v6.1';
+      const APP_VERSION = 'V6.2';
+      const APP_UPDATED_AT = '2026-12-22 01:37';
+      const CACHE_VERSION = 'tanji-pwa-v6.2';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -492,7 +492,7 @@
         aiImageMime: 'image/jpeg',
         aiLoading: false,
         aiError: '',
-        aiReadMode: 'statement', // 'statement' | 'invoice'
+        aiReadMode: 'statement', // 'statement' | 'invoice' | 'income'
         showAiKeyConfig: false,
         showAiHelp: false,
         editingAiKey: false,
@@ -1681,6 +1681,16 @@
           + (epayOpts ? `<optgroup label="電子支付">${epayOpts}</optgroup>` : '');
       }
 
+      function buildIncomeAccOptionsHtml(selectedKey = '', emptyLabel = '未選擇入帳帳戶') {
+        const depOpts = state.depositAccounts.map(a => `<option value="dep:${a.id}" ${selectedKey === `dep:${a.id}` ? 'selected' : ''}>${esc(a.name)}${a.last4 ? ` (${esc(a.last4)})` : ''}</option>`).join('');
+        const cashOpts = state.cashAccounts.map(a => `<option value="cash:${a.id}" ${selectedKey === `cash:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+        const epayOpts = state.epayAccounts.map(a => `<option value="epay:${a.id}" ${selectedKey === `epay:${a.id}` ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+        return `<option value="">${esc(emptyLabel)}</option>`
+          + (depOpts ? `<optgroup label="銀行帳戶">${depOpts}</optgroup>` : '')
+          + (cashOpts ? `<optgroup label="現金">${cashOpts}</optgroup>` : '')
+          + (epayOpts ? `<optgroup label="電子支付">${epayOpts}</optgroup>` : '');
+      }
+
       function parseExpenseAccKey(accKey) {
         const res = { method: 'cash', card_id: null, deposit_account_id: null, epay_account_id: null, cash_account_id: null, account_name: '' };
         if (!accKey || !String(accKey).includes(':')) return res;
@@ -1704,31 +1714,32 @@
 
       function buildTxFromAiItem(it, asDraft = false) {
         const acc = parseExpenseAccKey(it.acc_key || (it.card_id ? `card:${it.card_id}` : ''));
-        const isInv = it.source === 'invoice';
+        const isInc = it.tx_type === 'income' || it.source === 'income';
+        const isInv = !isInc && it.source === 'invoice';
         const merchant = String(it.merchant || '').trim();
-        const title = String(it.title || '').trim() || merchant || (isInv ? '發票消費' : '帳單消費');
+        const title = String(it.title || '').trim() || merchant || (isInc ? '收入紀錄' : (isInv ? '發票消費' : '帳單消費'));
         return {
           id: nextId(state.transactions),
           date: it.date || todayStr,
           title,
           amount: Math.max(1, Math.round(Number(it.amount) || 0)),
           fee: 0,
-          type: 'expense',
-          method: acc.method,
-          card_id: acc.card_id,
+          type: isInc ? 'income' : 'expense',
+          method: isInc && acc.method === 'card' ? 'transfer' : acc.method,
+          card_id: isInc ? null : acc.card_id,
           deposit_account_id: acc.deposit_account_id,
           epay_account_id: acc.epay_account_id,
           cash_account_id: acc.cash_account_id,
           account_name: acc.account_name,
           transfer_to_name: '',
-          category: it.category || '其他',
+          category: it.category || (isInc ? '薪資' : '其他'),
           subcategory: '',
           merchant: merchant || (isInv ? '' : title),
-          note: asDraft ? (isInv ? 'AI 發票辨識草稿' : 'AI 帳單辨識草稿') : (isInv ? 'AI 發票匯入' : 'AI 帳單匯入'),
+          note: asDraft ? (isInc ? 'AI 收入辨識草稿' : (isInv ? 'AI 發票辨識草稿' : 'AI 帳單辨識草稿')) : (isInc ? 'AI 收入匯入' : (isInv ? 'AI 發票匯入' : 'AI 帳單匯入')),
           tags: '',
           status: asDraft ? 'draft' : 'confirmed',
-          source: isInv ? 'invoice' : 'statement',
-          billing_status: acc.method === 'card' ? 'billed' : '',
+          source: isInc ? 'income' : (isInv ? 'invoice' : 'statement'),
+          billing_status: (!isInc && acc.method === 'card') ? 'billed' : '',
           installment_months: 1,
           installment_billed: [],
           splits: [],
@@ -1737,16 +1748,17 @@
       }
 
       function stageAiPreview(items, fallbackAccKey = '') {
+        const isInc = ui.aiReadMode === 'income';
         const isInv = ui.aiReadMode === 'invoice';
         const seen = [];
         ui.aiPreview = items.map((it, idx) => {
-          const matchedCardId = it.card_id || matchCardByLast4(it.last4) || null;
+          const matchedCardId = !isInc ? (it.card_id || matchCardByLast4(it.last4) || null) : null;
           const accKey = matchedCardId ? `card:${matchedCardId}` : (fallbackAccKey || '');
-          const cid = accKey.startsWith('card:') ? +accKey.split(':')[1] : null;
+          const cid = (!isInc && accKey.startsWith('card:')) ? +accKey.split(':')[1] : null;
           const cleanDate = normalizeAiDate(it.date);
           const cleanMerchant = String(it.merchant || '').trim();
           const rawTitle = String(it.title || '').trim();
-          const cleanTitle = isInv ? rawTitle : (rawTitle || cleanMerchant || '帳單消費');
+          const cleanTitle = isInv ? rawTitle : (rawTitle || cleanMerchant || (isInc ? '收入紀錄' : '帳單消費'));
           const cleanAmt = Math.max(1, Math.round(Number(it.amount) || 0));
           const dupKeyTitle = cleanTitle || cleanMerchant;
           const dup = findDuplicate({ date: cleanDate, title: dupKeyTitle, amount: cleanAmt, card_id: cid });
@@ -1772,7 +1784,8 @@
             category: it.category || guessCategory(cleanTitle || cleanMerchant),
             card_id: cid,
             acc_key: accKey,
-            source: isInv ? 'invoice' : 'statement',
+            tx_type: isInc ? 'income' : 'expense',
+            source: isInc ? 'income' : (isInv ? 'invoice' : 'statement'),
             duplicate: hit ? { title: hit.title, amount: hit.amount, date: hit.date, source: dup ? (dup._dupReason || '既有紀錄') : '同批帳單' } : null
           };
         }).filter(it => it.amount > 0);
@@ -1814,8 +1827,20 @@
         renderAdd();
         try {
           const catNames = state.categories.filter(c => !c.parent_id && c.active).map(c => c.name).join('、');
+          const isInc = ui.aiReadMode === 'income';
           const isInv = ui.aiReadMode === 'invoice';
-          const prompt = isInv
+          const incCatNames = state.categories.filter(c => !c.parent_id && c.active && c.cat_type === 'income').map(c => c.name).join('、');
+          const prompt = isInc
+            ? `請從提供的薪資單、銀行轉帳／入帳通知截圖或文字中，萃取出所有「收入／入帳」紀錄（忽略扣款、支出或餘額欄位）。
+請只回傳合法的 JSON 陣列（不要包含 markdown 標記或其他文字），每個物件包含欄位：
+- date: "YYYY-MM-DD"（民國年請加 1911；若未標示年份，自動預設為今年 ${new Date().getFullYear()} 年）
+- merchant: 付款單位或收入來源（例如公司名稱、銀行名稱）
+- title: 收入項目名稱（例如「薪資」、「獎金」、「股息」、「利息」）
+- amount: 正整數台幣金額（數字）
+- category: 從「${incCatNames || '薪資、獎金、股息、利息、其他'}」選一個最合適的分類
+- last4: 若看得出入帳帳號末四碼請填入 4 碼字串，否則空字串 ""
+${text ? '\n入帳文字內容：\n' + text.slice(0, 20000) : ''}`
+            : isInv
             ? `請從提供的台灣「電子發票證明聯」或消費收據照片／文字中，辨識開立日期、店家名稱與每一項購買明細（品名與小計金額）。若看不出單項明細，請至少回傳一筆總計消費。請務必把店家名稱放在 merchant 欄位，不要放進 title 欄位。
 請只回傳合法的 JSON 陣列（不要包含 markdown 標記或其他文字），每個物件包含欄位：
 - date: "YYYY-MM-DD"（民國年請加 1911；若未標示年份，自動預設為今年 ${new Date().getFullYear()} 年）
@@ -1925,6 +1950,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                     <input type="checkbox" data-ai-chk="${idx}" class="w-5 h-5 mt-1 shrink-0" ${it.checked && !it.ignored ? 'checked' : ''} ${it.ignored ? 'disabled' : ''} />
                     <div class="flex-1 min-w-0 space-y-2">
                       ${it.duplicate ? `<div class="text-[11px] px-2 py-1 rounded-lg bg-warn-soft font-medium">疑似重複（${esc(it.duplicate.source || '既有紀錄')}）：${esc(it.duplicate.title)} ${fmt(it.duplicate.amount)}（${it.duplicate.date}）</div>` : ''}
+                      ${it.tx_type === 'income' ? `<span class="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-good-soft">收入</span>` : ''}
                       ${it.ignored ? `<div class="text-[11px] font-semibold text-dim">已略過（不會匯入）</div>` : ''}
                       <div class="grid grid-cols-2 gap-2">
                         <button type="button" data-pick-date="aiDate:${idx}" class="field text-left text-xs py-1.5 px-2.5 min-h-[2.35rem] num flex items-center justify-between gap-1" ${it.ignored ? 'disabled' : ''}><span>${esc(it.date)}</span><i data-lucide="calendar" class="w-3.5 h-3.5 text-dim shrink-0"></i></button>
@@ -1937,7 +1963,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                           ${topCats.map(c => `<option value="${esc(c.name)}" ${it.category === c.name ? 'selected' : ''}>分類：${esc(c.name)}</option>`).join('')}
                         </select>
                         <select data-ai-field="${idx}:acc_key" class="field text-xs py-1.5 w-full" ${it.ignored ? 'disabled' : ''}>
-                          ${buildExpenseAccOptionsHtml(it.acc_key || (it.card_id ? `card:${it.card_id}` : ''), '未選擇支出帳號')}
+                          ${it.tx_type === 'income' ? buildIncomeAccOptionsHtml(it.acc_key || '', '未選擇入帳帳戶') : buildExpenseAccOptionsHtml(it.acc_key || (it.card_id ? `card:${it.card_id}` : ''), '未選擇支出帳號')}
                         </select>
                       </div>
                       <div class="flex items-center gap-1.5 pt-0.5">
@@ -2001,9 +2027,10 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                 ${hasKey ? 'API Key 已設定' : '設定 API Key'}
               </button>
             </div>
-            <div class="grid grid-cols-2 gap-1 card-alt p-1 rounded-xl">
-              <button type="button" data-ai-mode="statement" class="py-1.5 min-h-[2.25rem] rounded-lg text-xs font-semibold ${ui.aiReadMode !== 'invoice' ? 'btn-accent' : ''}">信用卡帳單</button>
-              <button type="button" data-ai-mode="invoice" class="py-1.5 min-h-[2.25rem] rounded-lg text-xs font-semibold ${ui.aiReadMode === 'invoice' ? 'btn-accent' : ''}">電子發票明細</button>
+            <div class="grid grid-cols-3 gap-1 card-alt p-1 rounded-xl">
+              <button type="button" data-ai-mode="statement" class="py-1.5 min-h-[2.25rem] rounded-lg text-xs font-semibold ${ui.aiReadMode === 'statement' ? 'btn-accent' : ''}">信用卡帳單</button>
+              <button type="button" data-ai-mode="invoice" class="py-1.5 min-h-[2.25rem] rounded-lg text-xs font-semibold ${ui.aiReadMode === 'invoice' ? 'btn-accent' : ''}">電子發票</button>
+              <button type="button" data-ai-mode="income" class="py-1.5 min-h-[2.25rem] rounded-lg text-xs font-semibold ${ui.aiReadMode === 'income' ? 'btn-accent' : ''}">收入明細</button>
             </div>
 
             ${ui.showAiKeyConfig ? `
@@ -2024,7 +2051,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               <div class="flex items-center gap-2.5 min-w-0">
                 <i data-lucide="camera" class="w-5 h-5 text-dim shrink-0"></i>
                 <div class="min-w-0">
-                  <p class="text-xs font-semibold truncate">${ui.aiImageBase64 ? '已選擇圖片（點此更換）' : (ui.aiReadMode === 'invoice' ? '拍攝／上傳電子發票證明聯' : '上傳帳單照片／截圖')}</p>
+                  <p class="text-xs font-semibold truncate">${ui.aiImageBase64 ? '已選擇圖片（點此更換）' : (ui.aiReadMode === 'income' ? '拍攝／上傳薪資單或入帳截圖' : (ui.aiReadMode === 'invoice' ? '拍攝／上傳電子發票證明聯' : '上傳帳單照片／截圖'))}</p>
                   <p class="text-[11px] text-dim">可選擇拍照、圖庫或檔案（JPG／PNG）</p>
                 </div>
               </div>
@@ -2038,10 +2065,10 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
 
             <div class="flex items-center gap-2">
               <select id="stmt-card" class="field text-sm flex-1">
-                ${buildExpenseAccOptionsHtml('', '不預設支出帳號（於檢查表選擇）')}
+                ${ui.aiReadMode === 'income' ? buildIncomeAccOptionsHtml('', '不預設入帳帳戶（於檢查表選擇）') : buildExpenseAccOptionsHtml('', '不預設支出帳號（於檢查表選擇）')}
               </select>
               <button type="button" id="btn-ai-read" class="px-4 rounded-xl text-sm font-semibold btn-accent shrink-0" ${ui.aiLoading ? 'disabled style="opacity:0.6"' : ''}>
-                ${ui.aiLoading ? '辨識中...' : (ui.aiReadMode === 'invoice' ? '辨識發票' : 'AI 讀取帳單')}
+                ${ui.aiLoading ? '辨識中...' : (ui.aiReadMode === 'income' ? '辨識收入' : (ui.aiReadMode === 'invoice' ? '辨識發票' : 'AI 讀取帳單'))}
               </button>
             </div>
             ${ui.aiError ? `<p class="text-xs text-danger">${esc(ui.aiError)}</p>` : ''}
@@ -2242,7 +2269,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           type: 'bar',
           data: { labels: es.labels, datasets: [{ data: es.data, backgroundColor: es.colors, borderRadius: 5 }] },
           options: {
-            responsive: true, maintainAspectRatio: false,
+            responsive: true, maintainAspectRatio: false, animation: false,
             plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.parsed.y) } } },
             scales: { x: { grid: { display: false }, ticks: { color: textC } }, y: { grid: { color: gridC }, ticks: { color: textC, callback: v => v >= 1000 ? `${Math.round(v / 1000)}k` : v } } }
           }
@@ -2253,7 +2280,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           type: 'bar',
           data: { labels: is.labels, datasets: [{ data: is.data, backgroundColor: is.colors, borderRadius: 5 }] },
           options: {
-            responsive: true, maintainAspectRatio: false,
+            responsive: true, maintainAspectRatio: false, animation: false,
             plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.parsed.y) } } },
             scales: { x: { grid: { display: false }, ticks: { color: textC } }, y: { grid: { color: gridC }, ticks: { color: textC, callback: v => v >= 1000 ? `${Math.round(v / 1000)}k` : v } } }
           }
@@ -2269,6 +2296,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             options: {
               responsive: true,
               maintainAspectRatio: false,
+              animation: false,
               cutout: '62%',
               onClick: (_, elements) => {
                 if (elements && elements.length > 0) {
@@ -2445,7 +2473,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
 
         const rowControls = (group, id, removeKey, label) => `
           <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
-            <button type="button" data-drag-handle="1" class="w-9 h-9 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序 ${esc(label)}" title="按住拖曳排序"><i data-lucide="grip-vertical" class="w-4 h-4"></i></button>
+            <button type="button" data-drag-handle="1" class="w-9 h-9 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序 ${esc(label)}" title="按住拖曳排序"><svg viewBox="0 0 16 16" class="w-4 h-4 fill-current" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></button>
             <button type="button" data-edit-acc="${group}:${id}" class="px-2.5 h-9 min-h-0 rounded-lg card text-xs font-medium flex items-center gap-1" aria-label="編輯 ${esc(label)}">編輯</button>
             <button type="button" data-ask-remove="${removeKey}" class="px-2.5 h-9 min-h-0 rounded-lg border border-theme text-xs font-medium text-danger" style="background:transparent;" aria-label="刪除 ${esc(label)}">刪除</button>
           </div>`;
@@ -2751,7 +2779,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                           <i data-lucide="chevron-right" class="w-4 h-4 text-dim shrink-0"></i>
                         </button>
                         <div class="flex items-center gap-1 shrink-0">
-                          <button type="button" data-drag-handle="1" class="w-8 h-8 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序"><i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i></button>
+                          <button type="button" data-drag-handle="1" class="w-8 h-8 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序"><svg viewBox="0 0 16 16" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></button>
                           <button type="button" data-cat-edit="${c.id}" class="px-2 h-8 min-h-0 rounded-lg card text-[11px] font-medium">編輯</button>
                           <button type="button" data-cat-del="${c.id}" class="px-2 h-8 min-h-0 rounded-lg border border-theme text-[11px] font-medium text-danger" style="background:transparent;">刪除</button>
                         </div>
@@ -2779,7 +2807,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                     <div class="card-alt p-2.5 rounded-xl flex items-center justify-between gap-2" data-drag-id="${sc.id}">
                       <span class="text-sm font-medium truncate flex-1 min-w-0">${esc(sc.name)}</span>
                       <div class="flex items-center gap-1 shrink-0">
-                        <button type="button" data-drag-handle="1" class="w-8 h-8 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序"><i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" data-drag-handle="1" class="w-8 h-8 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序"><svg viewBox="0 0 16 16" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></button>
                         <button type="button" data-cat-edit="${sc.id}" class="px-2 h-8 min-h-0 rounded-lg card text-[11px] font-medium">編輯</button>
                         <button type="button" data-cat-del="${sc.id}" class="px-2 h-8 min-h-0 rounded-lg border border-theme text-[11px] font-medium text-danger" style="background:transparent;">刪除</button>
                       </div>
@@ -2859,6 +2887,10 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             <button type="button" id="btn-force-update" class="w-full rounded-xl text-xs font-semibold card-alt">檢查更新並重新載入（不影響帳務資料）</button>
           </div>
         `;
+        if (window.lucide) {
+          const root = document.getElementById('view-settings');
+          if (root && root.querySelector('[data-lucide]')) lucide.createIcons({ root });
+        }
       }
 
       // --- TX MODAL ---
@@ -3164,7 +3196,14 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         else if (ui.tab === 'monthly') renderMonthly();
         else if (ui.tab === 'settings') renderSettings();
 
-        if (window.lucide) lucide.createIcons();
+        if (window.lucide) {
+          const activeRoot = document.getElementById('view-' + ui.tab);
+          if (activeRoot && activeRoot.querySelector('[data-lucide]')) lucide.createIcons({ root: activeRoot });
+          const hdr = document.querySelector('header');
+          if (hdr && hdr.querySelector('[data-lucide]')) lucide.createIcons({ root: hdr });
+          const nav = document.querySelector('nav');
+          if (nav && nav.querySelector('[data-lucide]')) lucide.createIcons({ root: nav });
+        }
       }
 
       // --- Event Delegation ---
@@ -3768,7 +3807,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         }
         const aiModeBtn = t.closest('[data-ai-mode]');
         if (aiModeBtn) {
-          ui.aiReadMode = aiModeBtn.dataset.aiMode === 'invoice' ? 'invoice' : 'statement';
+          ui.aiReadMode = ['invoice', 'income'].includes(aiModeBtn.dataset.aiMode) ? aiModeBtn.dataset.aiMode : 'statement';
           ui.aiError = '';
           renderAdd();
           return;
