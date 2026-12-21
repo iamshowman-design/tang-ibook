@@ -387,6 +387,33 @@
     </div>
   </div>
 
+  <!-- Category Edit Modal -->
+  <div id="cat-edit-modal" class="hidden fixed inset-0 z-[59] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true">
+    <div class="card w-full sm:max-w-xs rounded-t-3xl sm:rounded-2xl p-4 pb-safe-or-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="cat-edit-title" class="text-base font-bold">編輯分類</h3>
+        <button type="button" id="btn-close-cat-edit" class="w-9 h-9 min-h-0 rounded-full card-alt flex items-center justify-center" aria-label="關閉"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-2.5">
+        <div class="space-y-1">
+          <label for="ce-name" class="text-xs font-medium text-dim block">分類名稱</label>
+          <input type="text" id="ce-name" maxlength="16" class="field text-sm" placeholder="輸入分類名稱" />
+        </div>
+        <div id="ce-type-wrap" class="space-y-1">
+          <label for="ce-type" class="text-xs font-medium text-dim block">所屬大項</label>
+          <select id="ce-type" class="field text-sm">
+            <option value="expense">支出分類</option>
+            <option value="income">收入分類</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="btn-cancel-cat-edit" class="px-4 rounded-xl text-xs font-medium card-alt">取消</button>
+        <button type="button" id="btn-save-cat-edit" class="flex-1 rounded-xl text-xs font-semibold btn-accent">儲存變更</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Confirm Modal -->
   <div id="confirm-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
     <div class="card w-full max-w-xs p-5 space-y-4">
@@ -402,16 +429,16 @@
   <!-- Toast -->
   <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full text-xs font-medium shadow-lg" style="background: var(--accent); color: var(--on-accent);"></div>
 
-  <script id="seed-data" type="application/json">{"banks":[],"depositAccounts":[],"cashAccounts":[{"id":1,"name":"現金","kind":"","balance":0,"note":"","updated_at":0}],"epayAccounts":[],"cards":[],"categories":[{"id":1,"name":"飲食","parent_id":null,"sort_order":0,"active":1},{"id":2,"name":"交通","parent_id":null,"sort_order":1,"active":1},{"id":3,"name":"購物","parent_id":null,"sort_order":2,"active":1},{"id":4,"name":"居家","parent_id":null,"sort_order":3,"active":1},{"id":5,"name":"娛樂","parent_id":null,"sort_order":4,"active":1},{"id":6,"name":"醫療","parent_id":null,"sort_order":5,"active":1},{"id":7,"name":"保險","parent_id":null,"sort_order":6,"active":1},{"id":8,"name":"薪資","parent_id":null,"sort_order":7,"active":1},{"id":9,"name":"轉帳","parent_id":null,"sort_order":8,"active":1},{"id":10,"name":"其他","parent_id":null,"sort_order":9,"active":1}],"recurringItems":[],"transactions":[],"accountOrder":{"cash":[1],"banks":[],"epay":[],"cards":[],"deposits":[]},"settings":{"budgets":{"monthlyTotal":null,"byCategory":{}},"defaults":{"accountRef":"","category":"飲食","monthStartDay":1},"notifications":{"drafts":true,"due":true,"budget":true,"recurring":true},"appearance":{"theme":"auto","decimals":0,"showUnsetAccounts":true,"hideAmounts":false},"lock":{"enabled":false},"geminiApiKey":""},"lockEnabled":false,"lockHash":""}</script>
+  <script id="seed-data" type="application/json">{"banks":[],"depositAccounts":[],"cashAccounts":[{"id":1,"name":"現金","kind":"","balance":0,"note":"","updated_at":0}],"epayAccounts":[],"cards":[],"categories":[{"id":1,"name":"飲食","parent_id":null,"sort_order":0,"active":1,"cat_type":"expense"},{"id":2,"name":"交通","parent_id":null,"sort_order":1,"active":1,"cat_type":"expense"},{"id":3,"name":"購物","parent_id":null,"sort_order":2,"active":1,"cat_type":"expense"},{"id":4,"name":"居家","parent_id":null,"sort_order":3,"active":1,"cat_type":"expense"},{"id":5,"name":"娛樂","parent_id":null,"sort_order":4,"active":1,"cat_type":"expense"},{"id":6,"name":"醫療","parent_id":null,"sort_order":5,"active":1,"cat_type":"expense"},{"id":7,"name":"保險","parent_id":null,"sort_order":6,"active":1,"cat_type":"expense"},{"id":8,"name":"薪資","parent_id":null,"sort_order":7,"active":1,"cat_type":"income"},{"id":9,"name":"轉帳","parent_id":null,"sort_order":8,"active":1,"cat_type":"expense"},{"id":10,"name":"其他","parent_id":null,"sort_order":9,"active":1,"cat_type":"expense"}],"recurringItems":[],"transactions":[],"accountOrder":{"cash":[1],"banks":[],"epay":[],"cards":[],"deposits":[]},"settings":{"budgets":{"monthlyTotal":null,"byCategory":{}},"defaults":{"accountRef":"","category":"飲食","monthStartDay":1},"notifications":{"drafts":true,"due":true,"budget":true,"recurring":true},"appearance":{"theme":"auto","decimals":0,"showUnsetAccounts":true,"hideAmounts":false},"lock":{"enabled":false},"geminiApiKey":""},"lockEnabled":false,"lockHash":""}</script>
   <script>
     (function () {
       'use strict';
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V5.9';
-      const APP_UPDATED_AT = '2026-12-21 16:55';
-      const CACHE_VERSION = 'tanji-pwa-v5.9';
+      const APP_VERSION = 'V6.0';
+      const APP_UPDATED_AT = '2026-12-21 18:34';
+      const CACHE_VERSION = 'tanji-pwa-v6.0';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -451,6 +478,9 @@
         expandedBankIds: {},
         expandedEpay: false,
         expandedCats: false,
+        catNavFlow: null, // null | 'expense' | 'income'
+        catNavParentId: null,
+        editCatCtx: null,
         expandedRecurring: false,
         accountDetail: null, // { kind: 'cash'|'epay'|'deposit'|'card'|'bankCards', id }
         accPeriod: 'thisMonth', // 'thisMonth'|'lastMonth'|'last3Months'|'year'|'custom'
@@ -613,6 +643,19 @@
         }
         if (!Array.isArray(state.recurringItems)) state.recurringItems = [];
         if (!Array.isArray(state.categories)) state.categories = [];
+        const incomeCatRe = /(薪資|薪水|獎金|股息|利息|投資收益|收入|退款|回饋|零用錢|兼職|紅利|補助|租金收入|房租收入)/;
+        state.categories.forEach((c, idx) => {
+          if (typeof c.sort_order !== 'number') c.sort_order = idx;
+          if (!c.parent_id && c.cat_type !== 'income' && c.cat_type !== 'expense') {
+            c.cat_type = incomeCatRe.test(String(c.name || '')) ? 'income' : 'expense';
+          }
+        });
+        state.categories.forEach(c => {
+          if (c.parent_id && c.cat_type !== 'income' && c.cat_type !== 'expense') {
+            const p = state.categories.find(x => x.id === c.parent_id);
+            c.cat_type = p ? (p.cat_type || 'expense') : (incomeCatRe.test(String(c.name || '')) ? 'income' : 'expense');
+          }
+        });
         state.transactions.forEach(t => {
           if (!Array.isArray(t.splits)) t.splits = [];
           if (!Array.isArray(t.installment_billed)) t.installment_billed = [];
@@ -1836,7 +1879,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
       // --- RENDER: ADD ---
       function renderAdd() {
         const drafts = state.transactions.filter(t => t.status === 'draft').sort((a, b) => b.date.localeCompare(a.date));
-        const topCats = state.categories.filter(c => !c.parent_id && c.active);
+        const topCats = [...state.categories.filter(c => !c.parent_id && c.active)].sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || a.id - b.id);
         const hasKey = !!(state.settings.geminiApiKey || '').trim();
         const checkedCount = ui.aiPreview.filter(x => x.checked && !x.ignored).length;
         const dupCount = ui.aiPreview.filter(x => x.duplicate && !x.ignored).length;
@@ -2345,7 +2388,8 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const cashList = sortByOrder(state.cashAccounts, state.accountOrder.cash);
         const bankList = sortByOrder(state.banks, state.accountOrder.banks);
         const epayList = sortByOrder(state.epayAccounts, state.accountOrder.epay);
-        const topCats = state.categories.filter(c => !c.parent_id);
+        const sortCats = arr => [...arr].sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || a.id - b.id);
+        const topCats = sortCats(state.categories.filter(c => !c.parent_id));
 
         const rowControls = (group, id, removeKey, label) => `
           <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
@@ -2606,25 +2650,95 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             </div>` : ''}
           </div>
 
-          <!-- 分類管理（支援新增／停用／刪除） -->
+          <!-- 分類管理（三層：支出／收入 → 主分類 → 子分類） -->
           <div class="card p-4 space-y-2">
             <button type="button" id="btn-toggle-cats" class="w-full flex items-center justify-between text-sm font-bold">
-              <span>分類管理（${topCats.length} 大類）</span>
+              <span>分類管理（${topCats.length} 主分類）</span>
               <i data-lucide="${ui.expandedCats ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
             </button>
-            ${ui.expandedCats ? `<div class="pt-2 border-t border-theme space-y-2.5">
-              <div class="flex flex-wrap gap-1.5">
-                ${topCats.map(c => `
-                  <div class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs ${c.active ? 'card-alt' : 'card opacity-55'}">
-                    <span>${esc(c.name)}</span>
-                    <button type="button" data-cat-del="${c.id}" class="text-danger font-bold ml-1 min-h-0 px-0.5" title="移除分類">×</button>
-                  </div>`).join('')}
-              </div>
-              <div class="flex gap-2 pt-1">
-                <input type="text" id="inp-new-cat" maxlength="12" class="field text-xs flex-1" placeholder="輸入新分類名稱" />
-                <button type="button" id="btn-add-cat" class="px-4 rounded-xl text-xs font-semibold btn-accent shrink-0">+ 新增</button>
-              </div>
-            </div>` : ''}
+            ${ui.expandedCats ? (() => {
+              const expCount = topCats.filter(c => (c.cat_type || 'expense') === 'expense').length;
+              const incCount = topCats.filter(c => c.cat_type === 'income').length;
+              if (!ui.catNavFlow) {
+                return `<div class="pt-2 border-t border-theme space-y-2">
+                  <button type="button" data-cat-flow="expense" class="w-full card-alt p-3 rounded-xl flex items-center justify-between text-left">
+                    <div>
+                      <p class="text-sm font-semibold">支出分類</p>
+                      <p class="text-[11px] text-dim">${expCount} 個主分類 · 點擊管理</p>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-dim shrink-0"></i>
+                  </button>
+                  <button type="button" data-cat-flow="income" class="w-full card-alt p-3 rounded-xl flex items-center justify-between text-left">
+                    <div>
+                      <p class="text-sm font-semibold">收入分類</p>
+                      <p class="text-[11px] text-dim">${incCount} 個主分類 · 點擊管理</p>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-dim shrink-0"></i>
+                  </button>
+                </div>`;
+              }
+              const flowLabel = ui.catNavFlow === 'income' ? '收入分類' : '支出分類';
+              if (!ui.catNavParentId) {
+                const list = topCats.filter(c => (c.cat_type || 'expense') === ui.catNavFlow);
+                return `<div class="pt-2 border-t border-theme space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <button type="button" id="btn-cat-back" class="px-2.5 py-1 min-h-[2rem] rounded-lg card-alt text-xs font-medium flex items-center gap-1">
+                      <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>返回
+                    </button>
+                    <span class="text-xs font-bold">${flowLabel}（主分類）</span>
+                  </div>
+                  <div class="space-y-2" data-drag-list="categories">
+                    ${list.length ? list.map(c => {
+                      const subCnt = state.categories.filter(s => s.parent_id === c.id).length;
+                      return `<div class="card-alt p-2.5 rounded-xl flex items-center justify-between gap-2" data-drag-id="${c.id}">
+                        <button type="button" data-cat-open="${c.id}" class="flex-1 min-w-0 text-left flex items-center justify-between gap-1 pr-1">
+                          <div class="min-w-0">
+                            <p class="text-sm font-semibold truncate">${esc(c.name)}</p>
+                            <p class="text-[11px] text-dim">${subCnt} 個子分類</p>
+                          </div>
+                          <i data-lucide="chevron-right" class="w-4 h-4 text-dim shrink-0"></i>
+                        </button>
+                        <div class="flex items-center gap-1 shrink-0">
+                          <button type="button" data-drag-handle="1" class="w-8 h-8 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序"><i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i></button>
+                          <button type="button" data-cat-edit="${c.id}" class="px-2 h-8 min-h-0 rounded-lg card text-[11px] font-medium">編輯</button>
+                          <button type="button" data-cat-del="${c.id}" class="px-2 h-8 min-h-0 rounded-lg border border-theme text-[11px] font-medium text-danger" style="background:transparent;">刪除</button>
+                        </div>
+                      </div>`;
+                    }).join('') : `<p class="text-xs text-dim py-3 text-center">尚無${flowLabel}</p>`}
+                  </div>
+                  <div class="flex gap-2 pt-1">
+                    <input type="text" id="inp-new-cat" maxlength="16" class="field text-xs flex-1" placeholder="新增${flowLabel}主分類名稱" />
+                    <button type="button" id="btn-add-cat" class="px-3.5 rounded-xl text-xs font-semibold btn-accent shrink-0">+ 新增</button>
+                  </div>
+                </div>`;
+              }
+              const parent = state.categories.find(c => c.id === ui.catNavParentId);
+              if (!parent) { ui.catNavParentId = null; return ''; }
+              const subList = sortCats(state.categories.filter(c => c.parent_id === parent.id));
+              return `<div class="pt-2 border-t border-theme space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <button type="button" id="btn-cat-back" class="px-2.5 py-1 min-h-[2rem] rounded-lg card-alt text-xs font-medium flex items-center gap-1">
+                    <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>${esc(flowLabel)}
+                  </button>
+                  <span class="text-xs font-bold truncate">${esc(parent.name)}（子分類）</span>
+                </div>
+                <div class="space-y-2" data-drag-list="categories">
+                  ${subList.length ? subList.map(sc => `
+                    <div class="card-alt p-2.5 rounded-xl flex items-center justify-between gap-2" data-drag-id="${sc.id}">
+                      <span class="text-sm font-medium truncate flex-1 min-w-0">${esc(sc.name)}</span>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" data-drag-handle="1" class="w-8 h-8 min-h-0 rounded-lg card flex items-center justify-center text-dim" aria-label="拖曳排序"><i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" data-cat-edit="${sc.id}" class="px-2 h-8 min-h-0 rounded-lg card text-[11px] font-medium">編輯</button>
+                        <button type="button" data-cat-del="${sc.id}" class="px-2 h-8 min-h-0 rounded-lg border border-theme text-[11px] font-medium text-danger" style="background:transparent;">刪除</button>
+                      </div>
+                    </div>`).join('') : `<p class="text-xs text-dim py-3 text-center">尚無子分類，可在下方新增</p>`}
+                </div>
+                <div class="flex gap-2 pt-1">
+                  <input type="text" id="inp-new-cat" maxlength="16" class="field text-xs flex-1" placeholder="新增「${esc(parent.name)}」子分類" />
+                  <button type="button" id="btn-add-cat" class="px-3.5 rounded-xl text-xs font-semibold btn-accent shrink-0">+ 新增</button>
+                </div>
+              </div>`;
+            })() : ''}
           </div>
 
           <!-- 備份、復原與 PWA -->
@@ -2710,9 +2824,9 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
       function renderTxModalBody() {
         const t = ui.editingTx;
         if (!t) return;
-        const topCats = state.categories.filter(c => !c.parent_id && c.active);
+        const topCats = [...state.categories.filter(c => !c.parent_id && c.active)].sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || a.id - b.id);
         const curTopCat = topCats.find(c => c.name === t.category);
-        const subCats = curTopCat ? state.categories.filter(c => c.parent_id === curTopCat.id && c.active) : [];
+        const subCats = curTopCat ? [...state.categories.filter(c => c.parent_id === curTopCat.id && c.active)].sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || a.id - b.id) : [];
 
         const isSplit = Array.isArray(t.splits) && t.splits.length >= 2;
         const splitSum = isSplit ? t.splits.reduce((s, sp) => s + (Number(sp.amount) || 0), 0) : 0;
@@ -3323,19 +3437,106 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           saveState(); renderSettings(); if (window.lucide) lucide.createIcons(); toast('已刪除定期項目'); return;
         }
 
-        // Category CRUD
+        // 3-level Category Navigation & CRUD
+        const catFlowBtn = t.closest('[data-cat-flow]');
+        if (catFlowBtn) {
+          ui.catNavFlow = catFlowBtn.dataset.catFlow === 'income' ? 'income' : 'expense';
+          ui.catNavParentId = null;
+          renderSettings(); if (window.lucide) lucide.createIcons(); return;
+        }
+        const catOpenBtn = t.closest('[data-cat-open]');
+        if (catOpenBtn) {
+          ui.catNavParentId = +catOpenBtn.dataset.catOpen;
+          renderSettings(); if (window.lucide) lucide.createIcons(); return;
+        }
+        if (t.closest('#btn-cat-back')) {
+          if (ui.catNavParentId) ui.catNavParentId = null;
+          else ui.catNavFlow = null;
+          renderSettings(); if (window.lucide) lucide.createIcons(); return;
+        }
         if (t.closest('#btn-add-cat')) {
           const name = (document.getElementById('inp-new-cat')?.value || '').trim();
           if (!name) { toast('請輸入分類名稱'); return; }
-          if (state.categories.some(c => !c.parent_id && c.name === name)) { toast('已有相同分類'); return; }
-          state.categories.push({ id: nextId(state.categories), name, parent_id: null, sort_order: state.categories.length, active: 1 });
-          saveState(); renderSettings(); if (window.lucide) lucide.createIcons(); toast(`已新增分類「${name}」`); return;
+          const parentId = ui.catNavParentId || null;
+          const catType = ui.catNavFlow || 'expense';
+          if (state.categories.some(c => (c.parent_id || null) === parentId && c.name === name && (parentId || (c.cat_type || 'expense') === catType))) {
+            toast('已有相同名稱分類'); return;
+          }
+          const siblingMax = state.categories
+            .filter(c => (c.parent_id || null) === parentId)
+            .reduce((m, c) => Math.max(m, Number(c.sort_order) || 0), -1);
+          state.categories.push({ id: nextId(state.categories), name, parent_id: parentId, cat_type: catType, sort_order: siblingMax + 1, active: 1 });
+          saveState(); renderAll(); toast(`已新增「${name}」`); return;
+        }
+        const catEditBtn = t.closest('[data-cat-edit]');
+        if (catEditBtn) {
+          const cid = +catEditBtn.dataset.catEdit;
+          const cat = state.categories.find(c => c.id === cid);
+          if (!cat) return;
+          ui.editCatCtx = { id: cid };
+          document.getElementById('cat-edit-title').textContent = cat.parent_id ? '編輯子分類' : '編輯主分類';
+          document.getElementById('ce-name').value = cat.name;
+          const wrap = document.getElementById('ce-type-wrap');
+          if (cat.parent_id) {
+            wrap.classList.add('hidden');
+          } else {
+            wrap.classList.remove('hidden');
+            document.getElementById('ce-type').value = cat.cat_type || 'expense';
+          }
+          document.getElementById('cat-edit-modal').classList.remove('hidden');
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+        if (t.closest('#btn-close-cat-edit') || t.closest('#btn-cancel-cat-edit')) {
+          ui.editCatCtx = null;
+          document.getElementById('cat-edit-modal').classList.add('hidden');
+          return;
+        }
+        if (t.closest('#btn-save-cat-edit') && ui.editCatCtx) {
+          const cat = state.categories.find(c => c.id === ui.editCatCtx.id);
+          if (!cat) return;
+          const newName = (document.getElementById('ce-name')?.value || '').trim();
+          if (!newName) { toast('請輸入分類名稱'); return; }
+          const oldName = cat.name;
+          cat.name = newName;
+          if (!cat.parent_id) {
+            const newType = document.getElementById('ce-type')?.value === 'income' ? 'income' : 'expense';
+            cat.cat_type = newType;
+            state.categories.filter(s => s.parent_id === cat.id).forEach(s => { s.cat_type = newType; });
+            if (oldName !== newName) {
+              state.transactions.forEach(tx => {
+                if (tx.category === oldName) tx.category = newName;
+                if (Array.isArray(tx.splits)) tx.splits.forEach(sp => { if (sp.category === oldName) sp.category = newName; });
+              });
+            }
+          } else if (oldName !== newName) {
+            const parent = state.categories.find(p => p.id === cat.parent_id);
+            state.transactions.forEach(tx => {
+              if (tx.subcategory === oldName && (!parent || tx.category === parent.name)) tx.subcategory = newName;
+              if (Array.isArray(tx.splits)) tx.splits.forEach(sp => { if (sp.subcategory === oldName && (!parent || sp.category === parent.name)) sp.subcategory = newName; });
+            });
+          }
+          ui.editCatCtx = null;
+          document.getElementById('cat-edit-modal').classList.add('hidden');
+          saveState(); renderAll(); toast('已更新分類'); return;
         }
         const catDel = t.closest('[data-cat-del]');
         if (catDel) {
           const cid = +catDel.dataset.catDel;
-          state.categories = state.categories.filter(c => c.id !== cid);
-          saveState(); renderSettings(); if (window.lucide) lucide.createIcons(); toast('已移除分類'); return;
+          const cat = state.categories.find(c => c.id === cid);
+          if (!cat) return;
+          const subCount = state.categories.filter(c => c.parent_id === cid).length;
+          ui.confirmAction = () => {
+            state.categories = state.categories.filter(c => c.id !== cid && c.parent_id !== cid);
+            if (ui.catNavParentId === cid) ui.catNavParentId = null;
+            saveState(); renderAll(); toast(`已刪除「${cat.name}」`);
+          };
+          document.getElementById('confirm-title').textContent = '刪除分類';
+          document.getElementById('confirm-msg').textContent = subCount > 0
+            ? `確定要刪除「${cat.name}」以及底下 ${subCount} 個子分類嗎？（既有交易紀錄會保留）`
+            : `確定要刪除「${cat.name}」嗎？（既有交易紀錄會保留）`;
+          document.getElementById('confirm-modal').classList.remove('hidden');
+          return;
         }
 
         // Monthly expense category drill-down
@@ -4073,6 +4274,16 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         dragState = null;
         const changed = newLocalOrder.length === startOrder.length && newLocalOrder.some((v, i) => v !== startOrder[i]);
         if (!changed) return;
+        if (group === 'categories') {
+          newLocalOrder.forEach((cid, i) => {
+            const cat = state.categories.find(c => c.id === cid);
+            if (cat) cat.sort_order = i;
+          });
+          saveState();
+          renderAll();
+          toast('已更新分類排序');
+          return;
+        }
         const baseList = group === 'cash' ? state.cashAccounts
           : group === 'banks' ? state.banks
           : group === 'epay' ? state.epayAccounts
