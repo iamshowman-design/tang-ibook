@@ -436,9 +436,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V6.2';
-      const APP_UPDATED_AT = '2026-12-22 01:37';
-      const CACHE_VERSION = 'tanji-pwa-v6.2';
+      const APP_VERSION = 'V6.3';
+      const APP_UPDATED_AT = '2026-12-23 13:50';
+      const CACHE_VERSION = 'tanji-pwa-v6.3';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -2922,6 +2922,65 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const epayOpts = state.epayAccounts.map(a => `<option value="epay:${a.id}" ${t.epay_account_id === a.id ? 'selected' : ''}>電支：${esc(a.name)}</option>`).join('');
         const cardOpts = state.cards.map(c => `<option value="card:${c.id}" ${t.card_id === c.id ? 'selected' : ''}>信用卡：${esc(c.name)}</option>`).join('');
 
+        // Simplified dedicated Income Form: 現金收入 / 銀行帳戶 only, no expense clutter
+        if (t.type === 'income') {
+          const isBankInc = t.method === 'deposit' || t.method === 'transfer' || (!t.cash_account_id && !!t.deposit_account_id);
+          const incCats = topCats.filter(c => c.cat_type === 'income');
+          const catList = incCats.length ? incCats : topCats;
+          const incAccOpts = isBankInc
+            ? (depOpts ? `<option value="">請選擇銀行帳戶</option>${depOpts}` : `<option value="">尚無銀行帳戶（請先至設定新增）</option>`)
+            : (cashOpts || `<option value="">尚無現金帳戶</option>`);
+          document.getElementById('tx-modal-body').innerHTML = `
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">類型</label>
+              <select id="f-type" class="field text-sm">
+                ${['expense', 'income', 'transfer', 'payment', 'refund', 'cashback'].map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">收款方式</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-f-method="cash" class="py-2.5 rounded-xl text-sm font-semibold ${!isBankInc ? 'btn-accent' : 'card-alt'}">現金收入</button>
+                <button type="button" data-f-method="deposit" class="py-2.5 rounded-xl text-sm font-semibold ${isBankInc ? 'btn-accent' : 'card-alt'}">銀行帳戶</button>
+              </div>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">${isBankInc ? '入帳銀行帳戶' : '入帳現金帳戶'}</label>
+              <select id="f-src-acc" class="field text-sm">${incAccOpts}</select>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">金額（TWD）</label>
+              <input type="number" id="f-amount" inputmode="numeric" class="field text-xl font-bold num" value="${t.amount || ''}" placeholder="0" />
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">收入名稱</label>
+              <input type="text" id="f-title" class="field text-sm" value="${esc(t.title || '')}" placeholder="例如：薪資、獎金、兼職" />
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="text-xs font-medium text-dim block mb-1">收入分類</label>
+                <select id="f-cat" class="field text-sm">
+                  ${catList.map(c => `<option value="${esc(c.name)}" ${t.category === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+                  <option value="其他" ${t.category === '其他' ? 'selected' : ''}>其他</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs font-medium text-dim block mb-1">日期</label>
+                <button type="button" data-pick-date="txDate" class="field text-left text-sm num flex items-center justify-between gap-1"><span id="f-date-label">${esc(t.date || todayStr)}</span><i data-lucide="calendar" class="w-4 h-4 text-dim shrink-0"></i></button><input type="hidden" id="f-date" value="${esc(t.date || todayStr)}" />
+              </div>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">備註（選填）</label>
+              <input type="text" id="f-note" class="field text-sm" value="${esc(t.note || '')}" placeholder="選填" />
+            </div>
+          `;
+          if (window.lucide) {
+            const root = document.getElementById('tx-modal-body');
+            if (root && root.querySelector('[data-lucide]')) lucide.createIcons({ root });
+          }
+          return;
+        }
+
         // Layout strictly follows DATA-PLAN: 金額 first (full row), 名稱／品項 second (full row), 分類+子分類 side by side, 商家+日期 side by side, NO time field, NO tags field!
         document.getElementById('tx-modal-body').innerHTML = `
           <div>
@@ -3044,6 +3103,10 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             <input type="text" id="f-note" class="field text-sm" value="${esc(t.note || '')}" />
           </div>
         `;
+        if (window.lucide) {
+          const root = document.getElementById('tx-modal-body');
+          if (root && root.querySelector('[data-lucide]')) lucide.createIcons({ root });
+        }
       }
 
       function syncTxFormInputs() {
@@ -3785,7 +3848,8 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         // Add page buttons (default to 現金!)
         if (t.closest('#btn-add-income')) {
           const defCash = state.cashAccounts[0];
-          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'income', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '薪資', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          const firstIncCat = state.categories.find(c => !c.parent_id && c.active && c.cat_type === 'income');
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'income', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: firstIncCat?.name || '薪資', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
           return;
         }
         if (t.closest('#btn-add-expense')) {
@@ -3902,8 +3966,29 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const mMethod = t.closest('[data-f-method]');
         if (mMethod && ui.editingTx) {
           syncTxFormInputs();
-          ui.editingTx.method = mMethod.dataset.fMethod;
-          if (ui.editingTx.method === 'transfer' && ui.editingTx._isNew) ui.editingTx.type = 'expense';
+          const m = mMethod.dataset.fMethod;
+          ui.editingTx.method = m;
+          if (ui.editingTx.type === 'income') {
+            ui.editingTx.card_id = null;
+            ui.editingTx.epay_account_id = null;
+            if (m === 'cash') {
+              ui.editingTx.deposit_account_id = null;
+              const defCash = state.cashAccounts[0];
+              if (!ui.editingTx.cash_account_id && defCash) {
+                ui.editingTx.cash_account_id = defCash.id;
+                ui.editingTx.account_name = defCash.name;
+              }
+            } else if (m === 'deposit') {
+              ui.editingTx.cash_account_id = null;
+              const defDep = state.depositAccounts[0];
+              if (!ui.editingTx.deposit_account_id && defDep) {
+                ui.editingTx.deposit_account_id = defDep.id;
+                ui.editingTx.account_name = `${defDep.name}${defDep.last4 ? `（${defDep.last4}）` : ''}`;
+              }
+            }
+          } else if (m === 'transfer' && ui.editingTx._isNew) {
+            ui.editingTx.type = 'expense';
+          }
           renderTxModalBody(); return;
         }
         if (t.closest('#btn-toggle-split') && ui.editingTx) {
@@ -4229,7 +4314,29 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           }
           return;
         }
-        if (t.id === 'f-type' && ui.editingTx) { syncTxFormInputs(); ui.editingTx.type = t.value; renderTxModalBody(); }
+        if (t.id === 'f-type' && ui.editingTx) {
+          syncTxFormInputs();
+          ui.editingTx.type = t.value;
+          if (t.value === 'income') {
+            ui.editingTx.splits = [];
+            ui.editingTx.fee = 0;
+            ui.editingTx.installment_months = 1;
+            ui.editingTx.card_id = null;
+            if (ui.editingTx.deposit_account_id) ui.editingTx.method = 'deposit';
+            else {
+              ui.editingTx.method = 'cash';
+              if (!ui.editingTx.cash_account_id && state.cashAccounts[0]) {
+                ui.editingTx.cash_account_id = state.cashAccounts[0].id;
+                ui.editingTx.account_name = state.cashAccounts[0].name;
+              }
+            }
+            const firstIncCat = state.categories.find(c => !c.parent_id && c.active && c.cat_type === 'income');
+            if (firstIncCat && !state.categories.some(c => c.name === ui.editingTx.category && c.cat_type === 'income')) {
+              ui.editingTx.category = firstIncCat.name;
+            }
+          }
+          renderTxModalBody();
+        }
         else if (t.id === 'f-cat' && ui.editingTx) { syncTxFormInputs(); ui.editingTx.category = t.value; ui.editingTx.subcategory = ''; renderTxModalBody(); }
         else if (t.id === 'chk-hide-amt') { state.settings.appearance.hideAmounts = t.checked; saveState(); renderAll(); }
         else if (t.id === 'sel-backup-freq') { state.settings.backupReminderDays = +t.value; saveState(); toast('已更新備份提醒頻率'); }
