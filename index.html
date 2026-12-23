@@ -436,11 +436,11 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V6.3';
-      const APP_UPDATED_AT = '2026-12-23 13:50';
-      const CACHE_VERSION = 'tanji-pwa-v6.3';
+      const APP_VERSION = 'V6.7';
+      const APP_UPDATED_AT = '2026-12-23 14:25';
+      const CACHE_VERSION = 'tanji-pwa-v6.7';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
-      const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '轉帳', deposit: '帳戶' };
+      const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '對外轉帳', deposit: '帳戶互轉' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
       const CHART_COLORS = ['#0c3b34', '#2f8f74', '#d97706', '#2563eb', '#9333ea', '#dc2626', '#0891b2', '#65a30d', '#ea580c', '#64748b'];
 
@@ -2934,7 +2934,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             <div>
               <label class="text-xs font-medium text-dim block mb-1">類型</label>
               <select id="f-type" class="field text-sm">
-                ${['expense', 'income', 'transfer', 'payment', 'refund', 'cashback'].map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
+                ${(['expense', 'income', 'transfer'].includes(t.type) ? ['expense', 'income', 'transfer'] : ['expense', 'income', 'transfer', t.type]).map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
               </select>
             </div>
             <div>
@@ -2960,6 +2960,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               <div>
                 <label class="text-xs font-medium text-dim block mb-1">收入分類</label>
                 <select id="f-cat" class="field text-sm">
+                  <option value="未分類" ${(!t.category || t.category === '未分類') ? 'selected' : ''}>未分類</option>
                   ${catList.map(c => `<option value="${esc(c.name)}" ${t.category === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
                   <option value="其他" ${t.category === '其他' ? 'selected' : ''}>其他</option>
                 </select>
@@ -2986,14 +2987,20 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           <div>
             <label class="text-xs font-medium text-dim block mb-1">類型</label>
             <select id="f-type" class="field text-sm">
-              ${['expense', 'income', 'transfer', 'payment', 'refund', 'cashback'].map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
+              ${(['expense', 'income', 'transfer'].includes(t.type) ? ['expense', 'income', 'transfer'] : ['expense', 'income', 'transfer', t.type]).map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
             </select>
           </div>
           <div>
             <label class="text-xs font-medium text-dim block mb-1">付款方式</label>
-            <div class="grid grid-cols-5 gap-1">
-              ${METHOD_ORDER.map(m => `<button type="button" data-f-method="${m}" class="py-2 rounded-xl text-xs font-medium ${t.method === m ? 'btn-accent' : 'card-alt'}">${METHOD_LABELS[m]}</button>`).join('')}
-            </div>
+            ${(() => {
+              const allowedMethods = t.type === 'transfer'
+                ? ['cash', 'transfer', 'deposit']
+                : (t.type === 'expense' ? ['cash', 'card', 'epay', 'transfer'] : METHOD_ORDER);
+              const gridCols = allowedMethods.length === 3 ? 'grid-cols-3' : (allowedMethods.length === 4 ? 'grid-cols-4' : 'grid-cols-5');
+              return `<div class="grid ${gridCols} gap-1">
+                ${allowedMethods.map(m => `<button type="button" data-f-method="${m}" class="py-2 rounded-xl text-xs font-medium ${t.method === m ? 'btn-accent' : 'card-alt'}">${METHOD_LABELS[m]}</button>`).join('')}
+              </div>`;
+            })()}
           </div>
           <div>
             <label class="text-xs font-medium text-dim block mb-1">金額（TWD）</label>
@@ -3010,7 +3017,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                 <label class="text-xs font-medium text-dim block mb-1">轉出／扣款帳戶</label>
                 <select id="f-src-acc" class="field text-sm">
                   <option value="">請選擇帳戶</option>
-                  ${depOpts}${cashOpts}${epayOpts}
+                  ${depOpts}${cashOpts}${t.type === 'transfer' ? '' : epayOpts}
                 </select>
               </div>
               ${(t.method !== 'transfer' && (t.method === 'deposit' || t.type === 'transfer' || t.type === 'payment')) ? `
@@ -3021,7 +3028,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                     ${state.banks.filter(b => state.cards.some(c => c.bank_id === b.id)).map(b => `<option value="bank:${b.id}" ${t.transfer_to_name === b.name ? 'selected' : ''}>繳卡費：${esc(b.name)}</option>`).join('')}
                     ${state.depositAccounts.map(a => `<option value="dep:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>帳戶：${esc(a.name)}</option>`).join('')}
                     ${state.cashAccounts.map(a => `<option value="cash:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>現金：${esc(a.name)}</option>`).join('')}
-                    ${state.epayAccounts.map(a => `<option value="epay:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>電支：${esc(a.name)}</option>`).join('')}
+                    ${t.type === 'transfer' ? '' : state.epayAccounts.map(a => `<option value="epay:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>電支：${esc(a.name)}</option>`).join('')}
                   </select>
                 </div>` : ''}
               <div>
@@ -3791,7 +3798,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const qAddDate = t.closest('[data-quick-add-date]');
         if (qAddDate) {
           const defCash = state.cashAccounts[0];
-          openTxModal({ id: nextId(state.transactions), date: qAddDate.dataset.quickAddDate, type: 'expense', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '飲食', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          openTxModal({ id: nextId(state.transactions), date: qAddDate.dataset.quickAddDate, type: 'expense', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '未分類', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
           return;
         }
 
@@ -3799,19 +3806,19 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const addCash = t.closest('[data-add-cash]');
         if (addCash) {
           const a = state.cashAccounts.find(x => x.id === +addCash.dataset.addCash);
-          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'cash', cash_account_id: a.id, account_name: a.name, category: '飲食', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'cash', cash_account_id: a.id, account_name: a.name, category: '未分類', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
           return;
         }
         const addEpay = t.closest('[data-add-epay]');
         if (addEpay) {
           const a = state.epayAccounts.find(x => x.id === +addEpay.dataset.addEpay);
-          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'epay', epay_account_id: a.id, account_name: a.name, category: '飲食', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'epay', epay_account_id: a.id, account_name: a.name, category: '未分類', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
           return;
         }
         const addDep = t.closest('[data-add-dep]');
         if (addDep) {
           const a = state.depositAccounts.find(x => x.id === +addDep.dataset.addDep);
-          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'deposit', deposit_account_id: a.id, account_name: `${a.name}${a.last4 ? `（${a.last4}）` : ''}`, category: '其他', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'transfer', deposit_account_id: a.id, account_name: `${a.name}${a.last4 ? `（${a.last4}）` : ''}`, category: '未分類', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
           return;
         }
         // Accounts second-level navigation
@@ -3838,7 +3845,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const addCard = t.closest('[data-add-card]');
         if (addCard) {
           const c = state.cards.find(x => x.id === +addCard.dataset.addCard);
-          if (c) openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'card', card_id: c.id, account_name: c.name, category: '其他', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          if (c) openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'card', card_id: c.id, account_name: c.name, category: '未分類', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
           return;
         }
 
@@ -3849,12 +3856,12 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         if (t.closest('#btn-add-income')) {
           const defCash = state.cashAccounts[0];
           const firstIncCat = state.categories.find(c => !c.parent_id && c.active && c.cat_type === 'income');
-          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'income', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: firstIncCat?.name || '薪資', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'income', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '未分類', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
           return;
         }
         if (t.closest('#btn-add-expense')) {
           const defCash = state.cashAccounts[0];
-          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '飲食', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
+          openTxModal({ id: nextId(state.transactions), date: todayStr, type: 'expense', method: 'cash', cash_account_id: defCash?.id || null, account_name: defCash?.name || '現金', category: '未分類', subcategory: '', title: '', amount: 0, fee: 0, merchant: '', note: '', status: 'confirmed', splits: [], installment_months: 1, installment_billed: [] }, 'new');
           return;
         }
 
@@ -4330,9 +4337,17 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                 ui.editingTx.account_name = state.cashAccounts[0].name;
               }
             }
-            const firstIncCat = state.categories.find(c => !c.parent_id && c.active && c.cat_type === 'income');
-            if (firstIncCat && !state.categories.some(c => c.name === ui.editingTx.category && c.cat_type === 'income')) {
-              ui.editingTx.category = firstIncCat.name;
+            if (ui.editingTx._isNew || !ui.editingTx.category) {
+              ui.editingTx.category = '未分類';
+            }
+          } else if (t.value === 'expense') {
+            if (ui.editingTx.method === 'deposit') ui.editingTx.method = 'transfer';
+            if (ui.editingTx._isNew || !ui.editingTx.category) ui.editingTx.category = '未分類';
+          } else if (t.value === 'transfer') {
+            if (ui.editingTx.method === 'card' || ui.editingTx.method === 'epay') {
+              ui.editingTx.method = 'deposit';
+              ui.editingTx.card_id = null;
+              ui.editingTx.epay_account_id = null;
             }
           }
           renderTxModalBody();
