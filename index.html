@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>記帳 — 個人資產與帳務 PWA</title>
   <meta name="description" content="簡約快速的個人記帳 PWA，整合帳戶餘額、信用卡繳費與分期、拆分多分類、趨勢圖表、帳單辨識與離線備份。" />
   <meta name="theme-color" content="#edf2f0" media="(prefers-color-scheme: light)" />
@@ -141,10 +141,13 @@
     button, [role="button"], select, summary, input, textarea, label, a {
       touch-action: manipulation;
     }
-    input, select, textarea {
-      font-size: 16px;
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+      font-size: 16px !important;
       min-width: 0;
       max-width: 100%;
+    }
+    #f-amount {
+      font-size: 20px !important;
     }
     label { min-width: 0; }
     .field {
@@ -436,9 +439,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V6.7';
-      const APP_UPDATED_AT = '2026-12-23 14:25';
-      const CACHE_VERSION = 'tanji-pwa-v6.7';
+      const APP_VERSION = 'V6.9';
+      const APP_UPDATED_AT = '2026-12-25 03:32';
+      const CACHE_VERSION = 'tanji-pwa-v6.9';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '對外轉帳', deposit: '帳戶互轉' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -502,6 +505,8 @@
         addAccountKind: '',
         addAccountBankId: '',
         editingTx: null, // working copy in modal
+        calcOpen: false,
+        calcExpr: '',
         payCtx: null,    // working copy in pay modal
         confirmAction: null,
         pendingRemove: null, // inline two-step remove key
@@ -2895,6 +2900,8 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
 
       // --- TX MODAL ---
       function openTxModal(txObj, mode = 'new') {
+        ui.calcOpen = false;
+        ui.calcExpr = '';
         ui.editingTx = clone(txObj);
         ui.editingTx._isNew = mode === 'new';
         document.getElementById('tx-modal-title').textContent = mode === 'new' ? '新增紀錄' : (txObj.status === 'draft' ? '補細節並入帳' : '編輯紀錄');
@@ -2903,6 +2910,119 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         document.getElementById('tx-form-error').classList.add('hidden');
         renderTxModalBody();
         document.getElementById('tx-modal').classList.remove('hidden');
+      }
+
+      // Safe basic arithmetic evaluator (+, -, *, /) without eval()
+      function evalCalcExpr(expr) {
+        const s = String(expr || '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/\s+/g, '');
+        if (!s || !/^[0-9.+\-*/()]+$/.test(s)) return null;
+        // Tokenize
+        const tokens = [];
+        let i = 0;
+        while (i < s.length) {
+          const ch = s[i];
+          if (/[0-9.]/.test(ch)) {
+            let numStr = '';
+            let dotCount = 0;
+            while (i < s.length && /[0-9.]/.test(s[i])) {
+              if (s[i] === '.') { dotCount++; if (dotCount > 1) return null; }
+              numStr += s[i++];
+            }
+            const val = parseFloat(numStr);
+            if (!Number.isFinite(val)) return null;
+            tokens.push({ t: 'num', v: val });
+          } else if ('+-*/'.includes(ch)) {
+            // Handle leading unary minus
+            if (ch === '-' && (tokens.length === 0 || tokens[tokens.length - 1].t === 'op')) {
+              let numStr = '-'; i++;
+              let dotCount = 0;
+              while (i < s.length && /[0-9.]/.test(s[i])) {
+                if (s[i] === '.') { dotCount++; if (dotCount > 1) return null; }
+                numStr += s[i++];
+              }
+              if (numStr === '-') return null;
+              tokens.push({ t: 'num', v: parseFloat(numStr) });
+            } else {
+              tokens.push({ t: 'op', v: ch });
+              i++;
+            }
+          } else {
+            return null;
+          }
+        }
+        // Drop trailing operator for live preview
+        if (tokens.length && tokens[tokens.length - 1].t === 'op') tokens.pop();
+        if (!tokens.length || tokens[0].t !== 'num') return null;
+        // Pass 1: * and /
+        const pass1 = [tokens[0]];
+        for (let k = 1; k < tokens.length; k += 2) {
+          const op = tokens[k], rhs = tokens[k + 1];
+          if (!op || !rhs || op.t !== 'op' || rhs.t !== 'num') return null;
+          if (op.v === '*' || op.v === '/') {
+            const lhs = pass1.pop().v;
+            if (op.v === '/' && rhs.v === 0) return null;
+            pass1.push({ t: 'num', v: op.v === '*' ? lhs * rhs.v : lhs / rhs.v });
+          } else {
+            pass1.push(op, rhs);
+          }
+        }
+        // Pass 2: + and -
+        let acc = pass1[0].v;
+        for (let k = 1; k < pass1.length; k += 2) {
+          const op = pass1[k].v, rhs = pass1[k + 1].v;
+          acc = op === '+' ? acc + rhs : acc - rhs;
+        }
+        return Number.isFinite(acc) ? Math.round(acc * 100) / 100 : null;
+      }
+
+      function renderCalcPanelHtml() {
+        if (!ui.calcOpen) return '';
+        const res = evalCalcExpr(ui.calcExpr);
+        const btnCls = 'h-11 min-h-0 rounded-xl text-sm font-semibold flex items-center justify-center active:opacity-75';
+        const opCls = btnCls + ' card font-bold text-base';
+        const numCls = btnCls + ' card-alt num text-base';
+        return `
+          <div id="inline-calc" class="mt-2 p-3 rounded-2xl card border border-theme space-y-2.5">
+            <div class="px-3 py-2 rounded-xl card-alt flex items-baseline justify-between gap-2 min-h-[2.75rem]">
+              <span id="calc-expr-disp" class="text-sm font-medium num truncate">${esc(ui.calcExpr || '0')}</span>
+              <span id="calc-res-disp" class="text-base font-bold num shrink-0" style="color:var(--accent)">${res !== null ? `= ${Number(res).toLocaleString('en-US')}` : ''}</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" data-calc-k="C" class="${btnCls} border border-theme text-danger" style="background:transparent;">C</button>
+              <button type="button" data-calc-k="BS" class="${btnCls} card">⌫</button>
+              <button type="button" data-calc-k="÷" class="${opCls}">÷</button>
+              <button type="button" data-calc-k="×" class="${opCls}">×</button>
+              <button type="button" data-calc-k="7" class="${numCls}">7</button>
+              <button type="button" data-calc-k="8" class="${numCls}">8</button>
+              <button type="button" data-calc-k="9" class="${numCls}">9</button>
+              <button type="button" data-calc-k="−" class="${opCls}">−</button>
+              <button type="button" data-calc-k="4" class="${numCls}">4</button>
+              <button type="button" data-calc-k="5" class="${numCls}">5</button>
+              <button type="button" data-calc-k="6" class="${numCls}">6</button>
+              <button type="button" data-calc-k="+" class="${opCls}">+</button>
+              <button type="button" data-calc-k="1" class="${numCls}">1</button>
+              <button type="button" data-calc-k="2" class="${numCls}">2</button>
+              <button type="button" data-calc-k="3" class="${numCls}">3</button>
+              <button type="button" data-calc-k="." class="${numCls}">.</button>
+              <button type="button" data-calc-k="0" class="${numCls}">0</button>
+              <button type="button" data-calc-k="00" class="${numCls}">00</button>
+              <button type="button" data-calc-k="=" class="${opCls}">=</button>
+              <button type="button" data-calc-k="OK" class="${btnCls} btn-accent">套用</button>
+            </div>
+          </div>`;
+      }
+
+      function amountFieldWithCalcHtml(amount) {
+        const calcSvg = '<svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-current" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8.01" y2="10"/><line x1="12" y1="10" x2="12.01" y2="10"/><line x1="16" y1="10" x2="16.01" y2="10"/><line x1="8" y1="14" x2="8.01" y2="14"/><line x1="12" y1="14" x2="12.01" y2="14"/><line x1="16" y1="14" x2="16.01" y2="14"/><line x1="8" y1="18" x2="8.01" y2="18"/><line x1="12" y1="18" x2="16" y2="18"/></svg>';
+        return `
+          <div>
+            <label class="text-xs font-medium text-dim block mb-1">金額（TWD）</label>
+            <div class="flex items-stretch gap-2">
+              <input type="number" id="f-amount" inputmode="numeric" class="field text-xl font-bold num flex-1 min-w-0" value="${amount || ''}" placeholder="0" />
+              <button type="button" data-toggle-calc="1" class="px-3 min-h-[2.75rem] rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 ${ui.calcOpen ? 'btn-accent' : 'card-alt'}" aria-label="開啟計算機">${calcSvg}<span>計算機</span></button>
+            </div>
+            ${renderCalcPanelHtml()}
+          </div>`;
       }
 
       function renderTxModalBody() {
@@ -2948,10 +3068,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               <label class="text-xs font-medium text-dim block mb-1">${isBankInc ? '入帳銀行帳戶' : '入帳現金帳戶'}</label>
               <select id="f-src-acc" class="field text-sm">${incAccOpts}</select>
             </div>
-            <div>
-              <label class="text-xs font-medium text-dim block mb-1">金額（TWD）</label>
-              <input type="number" id="f-amount" inputmode="numeric" class="field text-xl font-bold num" value="${t.amount || ''}" placeholder="0" />
-            </div>
+            ${amountFieldWithCalcHtml(t.amount)}
             <div>
               <label class="text-xs font-medium text-dim block mb-1">收入名稱</label>
               <input type="text" id="f-title" class="field text-sm" value="${esc(t.title || '')}" placeholder="例如：薪資、獎金、兼職" />
@@ -3002,10 +3119,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               </div>`;
             })()}
           </div>
-          <div>
-            <label class="text-xs font-medium text-dim block mb-1">金額（TWD）</label>
-            <input type="number" id="f-amount" inputmode="numeric" class="field text-xl font-bold num" value="${t.amount || ''}" placeholder="0" />
-          </div>
+          ${amountFieldWithCalcHtml(t.amount)}
           <div>
             <label class="text-xs font-medium text-dim block mb-1">名稱／品項</label>
             <input type="text" id="f-title" class="field text-sm" value="${esc(t.title || '')}" placeholder="例如：午餐便當" />
@@ -3970,6 +4084,65 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         if (t.closest('#btn-close-tx-modal') || t.id === 'tx-modal') { document.getElementById('tx-modal').classList.add('hidden'); return; }
         if (t.closest('#btn-close-pay-modal') || t.id === 'pay-modal') { document.getElementById('pay-modal').classList.add('hidden'); return; }
 
+        if (t.closest('[data-toggle-calc]') && ui.editingTx) {
+          syncTxFormInputs();
+          ui.calcOpen = !ui.calcOpen;
+          if (ui.calcOpen) {
+            const curAmt = Number(ui.editingTx.amount) || 0;
+            ui.calcExpr = curAmt > 0 ? String(curAmt) : '';
+          }
+          renderTxModalBody();
+          return;
+        }
+        const calcKeyBtn = t.closest('[data-calc-k]');
+        if (calcKeyBtn && ui.editingTx) {
+          const k = calcKeyBtn.dataset.calcK;
+          const isOp = ch => ['+', '−', '×', '÷'].includes(ch);
+          if (k === 'C') {
+            ui.calcExpr = '';
+          } else if (k === 'BS') {
+            ui.calcExpr = ui.calcExpr.slice(0, -1);
+          } else if (k === '=') {
+            const val = evalCalcExpr(ui.calcExpr);
+            if (val !== null) {
+              ui.calcExpr = String(val);
+            } else {
+              toast('算式無效');
+            }
+          } else if (k === 'OK') {
+            const val = evalCalcExpr(ui.calcExpr);
+            if (val !== null && val >= 0) {
+              const rounded = Math.round(val);
+              syncTxFormInputs();
+              ui.editingTx.amount = rounded;
+              ui.calcOpen = false;
+              renderTxModalBody();
+              toast(`已套用金額 ${fmt(rounded)}`);
+              return;
+            }
+            toast('請先輸入有效算式');
+            return;
+          } else if (isOp(k)) {
+            if (!ui.calcExpr) {
+              if (k === '−') ui.calcExpr = '−';
+            } else if (isOp(ui.calcExpr.slice(-1))) {
+              ui.calcExpr = ui.calcExpr.slice(0, -1) + k;
+            } else {
+              ui.calcExpr += k;
+            }
+          } else {
+            // Digit or decimal point
+            ui.calcExpr += k;
+          }
+          const exprEl = document.getElementById('calc-expr-disp');
+          const resEl = document.getElementById('calc-res-disp');
+          if (exprEl) exprEl.textContent = ui.calcExpr || '0';
+          if (resEl) {
+            const r = evalCalcExpr(ui.calcExpr);
+            resEl.textContent = r !== null ? `= ${Number(r).toLocaleString('en-US')}` : '';
+          }
+          return;
+        }
         const mMethod = t.closest('[data-f-method]');
         if (mMethod && ui.editingTx) {
           syncTxFormInputs();
