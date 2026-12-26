@@ -439,9 +439,9 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V6.9';
-      const APP_UPDATED_AT = '2026-12-25 03:32';
-      const CACHE_VERSION = 'tanji-pwa-v6.9';
+      const APP_VERSION = 'V7.0';
+      const APP_UPDATED_AT = '2026-12-26 21:24';
+      const CACHE_VERSION = 'tanji-pwa-v7.0';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '對外轉帳', deposit: '帳戶互轉' };
       const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
@@ -3042,14 +3042,18 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         const epayOpts = state.epayAccounts.map(a => `<option value="epay:${a.id}" ${t.epay_account_id === a.id ? 'selected' : ''}>電支：${esc(a.name)}</option>`).join('');
         const cardOpts = state.cards.map(c => `<option value="card:${c.id}" ${t.card_id === c.id ? 'selected' : ''}>信用卡：${esc(c.name)}</option>`).join('');
 
-        // Simplified dedicated Income Form: 現金收入 / 銀行帳戶 only, no expense clutter
+        // Simplified dedicated Income Form: 現金收入 / 銀行帳戶 / 電子支付
         if (t.type === 'income') {
-          const isBankInc = t.method === 'deposit' || t.method === 'transfer' || (!t.cash_account_id && !!t.deposit_account_id);
+          const isEpayInc = t.method === 'epay' || (!t.cash_account_id && !t.deposit_account_id && !!t.epay_account_id);
+          const isBankInc = !isEpayInc && (t.method === 'deposit' || t.method === 'transfer' || (!t.cash_account_id && !!t.deposit_account_id));
           const incCats = topCats.filter(c => c.cat_type === 'income');
           const catList = incCats.length ? incCats : topCats;
-          const incAccOpts = isBankInc
-            ? (depOpts ? `<option value="">請選擇銀行帳戶</option>${depOpts}` : `<option value="">尚無銀行帳戶（請先至設定新增）</option>`)
-            : (cashOpts || `<option value="">尚無現金帳戶</option>`);
+          const incAccOpts = isEpayInc
+            ? (epayOpts ? `<option value="">請選擇電子支付</option>${epayOpts}` : `<option value="">尚無電子支付（請先至設定新增）</option>`)
+            : (isBankInc
+              ? (depOpts ? `<option value="">請選擇銀行帳戶</option>${depOpts}` : `<option value="">尚無銀行帳戶（請先至設定新增）</option>`)
+              : (cashOpts || `<option value="">尚無現金帳戶</option>`));
+          const incAccLabel = isEpayInc ? '入帳電子支付帳戶' : (isBankInc ? '入帳銀行帳戶' : '入帳現金帳戶');
           document.getElementById('tx-modal-body').innerHTML = `
             <div>
               <label class="text-xs font-medium text-dim block mb-1">類型</label>
@@ -3059,13 +3063,14 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             </div>
             <div>
               <label class="text-xs font-medium text-dim block mb-1">收款方式</label>
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" data-f-method="cash" class="py-2.5 rounded-xl text-sm font-semibold ${!isBankInc ? 'btn-accent' : 'card-alt'}">現金收入</button>
-                <button type="button" data-f-method="deposit" class="py-2.5 rounded-xl text-sm font-semibold ${isBankInc ? 'btn-accent' : 'card-alt'}">銀行帳戶</button>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" data-f-method="cash" class="py-2.5 rounded-xl text-xs font-semibold ${(!isBankInc && !isEpayInc) ? 'btn-accent' : 'card-alt'}">現金收入</button>
+                <button type="button" data-f-method="deposit" class="py-2.5 rounded-xl text-xs font-semibold ${isBankInc ? 'btn-accent' : 'card-alt'}">銀行帳戶</button>
+                <button type="button" data-f-method="epay" class="py-2.5 rounded-xl text-xs font-semibold ${isEpayInc ? 'btn-accent' : 'card-alt'}">電子支付</button>
               </div>
             </div>
             <div>
-              <label class="text-xs font-medium text-dim block mb-1">${isBankInc ? '入帳銀行帳戶' : '入帳現金帳戶'}</label>
+              <label class="text-xs font-medium text-dim block mb-1">${incAccLabel}</label>
               <select id="f-src-acc" class="field text-sm">${incAccOpts}</select>
             </div>
             ${amountFieldWithCalcHtml(t.amount)}
@@ -3131,7 +3136,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                 <label class="text-xs font-medium text-dim block mb-1">轉出／扣款帳戶</label>
                 <select id="f-src-acc" class="field text-sm">
                   <option value="">請選擇帳戶</option>
-                  ${depOpts}${cashOpts}${t.type === 'transfer' ? '' : epayOpts}
+                  ${depOpts}${epayOpts}${cashOpts}
                 </select>
               </div>
               ${(t.method !== 'transfer' && (t.method === 'deposit' || t.type === 'transfer' || t.type === 'payment')) ? `
@@ -3142,7 +3147,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                     ${state.banks.filter(b => state.cards.some(c => c.bank_id === b.id)).map(b => `<option value="bank:${b.id}" ${t.transfer_to_name === b.name ? 'selected' : ''}>繳卡費：${esc(b.name)}</option>`).join('')}
                     ${state.depositAccounts.map(a => `<option value="dep:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>帳戶：${esc(a.name)}</option>`).join('')}
                     ${state.cashAccounts.map(a => `<option value="cash:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>現金：${esc(a.name)}</option>`).join('')}
-                    ${t.type === 'transfer' ? '' : state.epayAccounts.map(a => `<option value="epay:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>電支：${esc(a.name)}</option>`).join('')}
+                    ${state.epayAccounts.map(a => `<option value="epay:${a.id}" ${t.transfer_to_name === a.name ? 'selected' : ''}>電支：${esc(a.name)}</option>`).join('')}
                   </select>
                 </div>` : ''}
               <div>
@@ -4160,10 +4165,19 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               }
             } else if (m === 'deposit') {
               ui.editingTx.cash_account_id = null;
+              ui.editingTx.epay_account_id = null;
               const defDep = state.depositAccounts[0];
               if (!ui.editingTx.deposit_account_id && defDep) {
                 ui.editingTx.deposit_account_id = defDep.id;
                 ui.editingTx.account_name = `${defDep.name}${defDep.last4 ? `（${defDep.last4}）` : ''}`;
+              }
+            } else if (m === 'epay') {
+              ui.editingTx.cash_account_id = null;
+              ui.editingTx.deposit_account_id = null;
+              const defEpay = state.epayAccounts[0];
+              if (!ui.editingTx.epay_account_id && defEpay) {
+                ui.editingTx.epay_account_id = defEpay.id;
+                ui.editingTx.account_name = defEpay.name;
               }
             }
           } else if (m === 'transfer' && ui.editingTx._isNew) {
@@ -4502,7 +4516,8 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             ui.editingTx.fee = 0;
             ui.editingTx.installment_months = 1;
             ui.editingTx.card_id = null;
-            if (ui.editingTx.deposit_account_id) ui.editingTx.method = 'deposit';
+            if (ui.editingTx.epay_account_id) ui.editingTx.method = 'epay';
+            else if (ui.editingTx.deposit_account_id) ui.editingTx.method = 'deposit';
             else {
               ui.editingTx.method = 'cash';
               if (!ui.editingTx.cash_account_id && state.cashAccounts[0]) {
@@ -4520,7 +4535,6 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             if (ui.editingTx.method === 'card' || ui.editingTx.method === 'epay') {
               ui.editingTx.method = 'deposit';
               ui.editingTx.card_id = null;
-              ui.editingTx.epay_account_id = null;
             }
           }
           renderTxModalBody();
