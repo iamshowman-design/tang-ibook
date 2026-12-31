@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tanji-pwa-v7.0';
+const CACHE_NAME = 'tanji-pwa-v7.2';
 const ASSETS = [
   './',
   './index.html',

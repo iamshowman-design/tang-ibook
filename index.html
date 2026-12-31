@@ -365,6 +365,22 @@
     </div>
   </div>
 
+  <!-- Reimburse Advance Modal -->
+  <div id="reimburse-modal" class="hidden fixed inset-0 z-[59] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true">
+    <div class="card w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl p-4 pb-safe-or-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">收回代墊款</h3>
+        <button type="button" id="btn-close-reimb-modal" class="w-9 h-9 min-h-0 rounded-full card-alt flex items-center justify-center" aria-label="關閉"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="reimb-modal-body" class="space-y-3"></div>
+      <p id="reimb-form-error" class="hidden text-xs px-3 py-2 rounded-xl bg-danger-soft font-medium"></p>
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="btn-cancel-reimb-modal" class="px-4 rounded-xl text-xs font-medium card-alt">取消</button>
+        <button type="button" id="btn-save-reimb-modal" class="flex-1 rounded-xl text-xs font-semibold btn-accent">確認收回</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Adjust Balance Modal -->
   <div id="balance-modal" class="hidden fixed inset-0 z-[59] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true">
     <div class="card w-full sm:max-w-xs rounded-t-3xl sm:rounded-2xl p-4 pb-safe-or-5 space-y-3">
@@ -382,7 +398,7 @@
         <input type="number" id="inp-bal-new" inputmode="decimal" class="field text-base font-bold num" placeholder="輸入正確餘額" />
       </div>
       <p id="bal-modal-diff" class="text-xs text-dim num"></p>
-      <p class="text-[11px] text-dim leading-relaxed">僅直接修改帳戶數據，不會產生支出或收入紀錄。</p>
+      <p class="text-[11px] text-dim leading-relaxed">會顯示「調整餘額」明細紀錄，但不列入收入或支出統計。</p>
       <div class="flex gap-2 pt-1">
         <button type="button" id="btn-cancel-bal-modal" class="px-4 rounded-xl text-xs font-medium card-alt">取消</button>
         <button type="button" id="btn-save-bal-modal" class="flex-1 rounded-xl text-xs font-semibold btn-accent">儲存餘額</button>
@@ -439,12 +455,12 @@
 
       const STORE_KEY = 'tanji_pwa_state_v1';
       const AUTO_BACKUP_KEY = 'tanji_auto_backups_v1';
-      const APP_VERSION = 'V7.0';
-      const APP_UPDATED_AT = '2026-12-26 21:24';
-      const CACHE_VERSION = 'tanji-pwa-v7.0';
+      const APP_VERSION = 'V7.2';
+      const APP_UPDATED_AT = '2026-12-31 18:40';
+      const CACHE_VERSION = 'tanji-pwa-v7.2';
       const METHOD_ORDER = ['cash', 'card', 'epay', 'transfer', 'deposit'];
       const METHOD_LABELS = { cash: '現金', card: '信用卡', epay: '電子支付', transfer: '對外轉帳', deposit: '帳戶互轉' };
-      const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', payment: '繳卡費', refund: '退款', cashback: '回饋' };
+      const TYPE_LABELS = { expense: '支出', income: '收入', transfer: '帳戶轉帳', advance: '代墊款', reimburse: '代墊收回', payment: '繳卡費', refund: '退款', cashback: '回饋', adjust: '調整餘額' };
       const CHART_COLORS = ['#0c3b34', '#2f8f74', '#d97706', '#2563eb', '#9333ea', '#dc2626', '#0891b2', '#65a30d', '#ea580c', '#64748b'];
 
       const today = new Date();
@@ -461,6 +477,8 @@
         selectedExpCat: null,
         pieMode: 'expense', // 'expense' | 'income'
         accBankOpen: {}, // bankId -> boolean (overrides default)
+        reimburseCtx: null,
+        advancesOpen: true,
         dismissBackupBannerDate: '',
         calYmOpen: false,
         calYmYear: today.getFullYear(),
@@ -795,7 +813,7 @@
         const confirmed = state.transactions.filter(t => t.status === 'confirmed');
         confirmed.forEach(t => {
           if (t.method === 'card' && t.card_id && byCard[t.card_id]) {
-            if (t.type === 'expense') {
+            if (t.type === 'expense' || t.type === 'advance') {
               byCard[t.card_id].charges += Number(t.amount) || 0;
               byCard[t.card_id].txs.push(t);
             } else if (t.type === 'refund' || t.type === 'cashback') {
@@ -923,6 +941,12 @@
           if (tx.method !== 'card') debitSource(amt + fee);
         } else if (tx.type === 'income') {
           if (tx.method !== 'card') creditSource(amt);
+        } else if (tx.type === 'advance') {
+          if (tx.method !== 'card') debitSource(amt + fee);
+        } else if (tx.type === 'reimburse') {
+          if (tx.method !== 'card') creditSource(amt);
+        } else if (tx.type === 'adjust') {
+          creditSource(amt);
         } else if (tx.type === 'payment') {
           // Card repayment: ONLY debits source (+ fee), NEVER credits destination bank deposit!
           debitSource(amt + fee);
@@ -1004,16 +1028,64 @@
         return { txs, incomeList, expenseList, income, expense, byCat, incByCat, dailyExp, dailyInc, days };
       }
 
+      function computeAdvanceStats() {
+        const confirmed = state.transactions.filter(t => t.status === 'confirmed');
+        const repaidMap = {};
+        confirmed.forEach(t => {
+          if (t.type === 'reimburse' && t.linked_advance_id) {
+            const k = t.linked_advance_id;
+            repaidMap[k] = (repaidMap[k] || 0) + (Number(t.amount) || 0);
+          }
+        });
+        const byId = {};
+        const pendingList = [];
+        let totalPending = 0;
+        confirmed.filter(t => t.type === 'advance')
+          .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+          .forEach(adv => {
+            const orig = Number(adv.amount) || 0;
+            const repaid = repaidMap[adv.id] || 0;
+            const remaining = Math.max(0, Math.round((orig - repaid) * 100) / 100);
+            const status = remaining <= 0 ? 'settled' : (repaid > 0 ? 'partial' : 'pending');
+            const info = { adv, orig, repaid, remaining, status };
+            byId[adv.id] = info;
+            if (remaining > 0) {
+              pendingList.push(info);
+              totalPending += remaining;
+            }
+          });
+        return { byId, pendingList, totalPending };
+      }
+
       // --- Shared Transaction Row HTML ---
       function txRowHtml(t, settlements = {}) {
         const isInc = t.type === 'income' || t.type === 'refund' || t.type === 'cashback';
         const isTrans = t.type === 'transfer';
         const isPay = t.type === 'payment';
-        const amtText = isInc ? fmt(t.amount, true) : (isTrans || isPay ? fmt(t.amount) : fmt(-t.amount));
-        const amtClass = isInc ? 'text-good' : (isTrans || isPay ? 'text-dim' : '');
+        const isAdj = t.type === 'adjust';
+        const isAdv = t.type === 'advance';
+        const isReimb = t.type === 'reimburse';
+        const amtText = isAdj
+          ? (Number(t.amount) >= 0 ? `+${fmt(t.amount)}` : fmt(t.amount))
+          : (isReimb ? `+${fmt(t.amount)}` : (isAdv ? `-${fmt(t.amount)}` : (isInc ? fmt(t.amount, true) : (isTrans || isPay ? fmt(t.amount) : fmt(-t.amount)))));
+        const amtClass = isInc ? 'text-good' : (isTrans || isPay || isAdj || isAdv || isReimb ? 'text-dim' : '');
         const s = settlements[t.id];
         let badgeHtml = '';
-        if (s && t.method === 'card' && t.type === 'expense') {
+        if (isAdj) {
+          badgeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded card-alt text-dim font-medium">調整餘額（不計收支）</span>`;
+        } else if (isAdv) {
+          const advInfo = computeAdvanceStats().byId[t.id];
+          if (advInfo && advInfo.status === 'settled') {
+            badgeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded bg-good-soft font-semibold">代墊・已結清</span>`;
+          } else if (advInfo && advInfo.status === 'partial') {
+            badgeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded bg-warn-soft font-medium">代墊・待收 ${fmt(advInfo.remaining)}</span>`;
+          } else {
+            badgeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded card-alt text-dim font-medium">代墊・待收回（不計收支）</span>`;
+          }
+        } else if (isReimb) {
+          badgeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded card-alt text-dim font-medium">代墊收回（不計收支）</span>`;
+        }
+        if (s && t.method === 'card' && (t.type === 'expense' || t.type === 'advance')) {
           if (s.totalPeriods > 1) {
             badgeHtml += `<span class="text-[10px] px-1.5 py-0.5 rounded bg-warn-soft font-medium">分期 ${s.totalPeriods}期（出帳${s.billedPeriods}/已繳${s.paidPeriods}）</span>`;
           }
@@ -1054,6 +1126,7 @@
         const cardData = computeCardSummaries();
         const assetTotal = depSum + cashSum + epaySum - cardData.totalUnpaid;
         const mStats = computeMonthStats(ui.calYear, ui.calMonth);
+        const advStats = computeAdvanceStats();
 
         let expandHtml = '';
         if (ui.overviewExpand === 'income') {
@@ -1192,6 +1265,34 @@
                 <button type="button" id="btn-ov-backup-now" class="px-3 py-1.5 min-h-[2.25rem] rounded-xl text-[11px] font-bold btn-accent">備份</button>
                 <button type="button" id="btn-ov-backup-later" class="px-2.5 py-1.5 min-h-[2.25rem] rounded-xl text-[11px] font-medium card">稍後</button>
               </div>
+            </div>` : ''}
+
+          ${advStats.totalPending > 0 ? `
+            <div class="card p-3.5 space-y-2.5">
+              <button type="button" id="btn-toggle-advances" class="w-full flex items-center justify-between gap-2 text-left">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold flex items-center gap-1.5">待收回代墊 <span class="text-[11px] font-medium text-dim">（${advStats.pendingList.length} 筆・不計收支）</span></p>
+                  <p class="text-base font-bold num mt-0.5" style="color:var(--accent)">${fmt(advStats.totalPending)}</p>
+                </div>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-lg card-alt shrink-0">${ui.advancesOpen ? '收合' : '展開'}</span>
+              </button>
+              ${ui.advancesOpen ? `
+                <div class="divide-y divide-[var(--border)] border-t border-[var(--border)] pt-1">
+                  ${advStats.pendingList.map(info => `
+                    <div class="py-2.5 flex items-center justify-between gap-2">
+                      <button type="button" data-edit-tx="${info.adv.id}" class="min-w-0 flex-1 text-left">
+                        <p class="text-sm font-medium truncate">${esc(info.adv.title || '代墊款')}</p>
+                        <p class="text-[11px] text-dim num truncate mt-0.5">
+                          ${info.adv.date.slice(5).replace('-', '/')} · ${esc(info.adv.account_name || METHOD_LABELS[info.adv.method] || '')}
+                          ${info.repaid > 0 ? ` · 原 ${fmt(info.orig)} / 已收 ${fmt(info.repaid)}` : ''}
+                        </p>
+                      </button>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-xs font-bold num">${fmt(info.remaining)}</span>
+                        <button type="button" data-open-reimburse="${info.adv.id}" class="px-2.5 py-1.5 min-h-[2rem] rounded-xl text-xs font-semibold btn-accent">已收回</button>
+                      </div>
+                    </div>`).join('')}
+                </div>` : ''}
             </div>` : ''}
 
           ${dueReminders ? `<div class="space-y-2"><h2 class="text-xs font-semibold text-dim px-1">繳款提醒</h2>${dueReminders}</div>` : ''}
@@ -2222,8 +2323,8 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           <div class="card p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-sm font-bold">明細（${filtered.length} 筆）</h2>
-              <div class="flex gap-1">
-                ${['all', 'expense', 'income', 'transfer', 'payment'].map(tp => `
+              <div class="flex flex-wrap gap-1">
+                ${['all', 'expense', 'income', 'transfer', 'advance', 'reimburse', 'payment'].map(tp => `
                   <button type="button" data-mfilter="${tp}" class="px-2.5 py-1 min-h-0 rounded-lg text-xs font-medium ${ui.txFilterType === tp ? 'btn-accent' : 'card-alt'}">${tp === 'all' ? '全部' : TYPE_LABELS[tp]}</button>
                 `).join('')}
               </div>
@@ -3058,7 +3159,7 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             <div>
               <label class="text-xs font-medium text-dim block mb-1">類型</label>
               <select id="f-type" class="field text-sm">
-                ${(['expense', 'income', 'transfer'].includes(t.type) ? ['expense', 'income', 'transfer'] : ['expense', 'income', 'transfer', t.type]).map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
+                ${(['expense', 'income', 'transfer', 'advance'].includes(t.type) ? ['expense', 'income', 'transfer', 'advance'] : ['expense', 'income', 'transfer', 'advance', t.type]).map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
               </select>
             </div>
             <div>
@@ -3104,12 +3205,63 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           return;
         }
 
+        // Simplified dedicated Advance (代墊款) Form
+        if (t.type === 'advance') {
+          const allowedAdvMethods = ['cash', 'card', 'epay', 'transfer'];
+          const curM = allowedAdvMethods.includes(t.method) ? t.method : 'cash';
+          const advAccOpts = curM === 'card'
+            ? (cardOpts ? `<option value="">請選擇信用卡</option>${cardOpts}` : `<option value="">尚無信用卡（請先至設定新增）</option>`)
+            : (curM === 'cash'
+              ? (cashOpts || `<option value="">尚無現金帳戶</option>`)
+              : (curM === 'epay'
+                ? (epayOpts ? `<option value="">請選擇電子支付</option>${epayOpts}` : `<option value="">尚無電子支付（請先至設定新增）</option>`)
+                : (depOpts || cashOpts || epayOpts ? `<option value="">請選擇付款帳戶</option>${depOpts}${epayOpts}${cashOpts}` : `<option value="">尚無帳戶</option>`)));
+          const advAccLabel = curM === 'card' ? '刷卡卡片' : (curM === 'cash' ? '現金帳戶' : (curM === 'epay' ? '電子支付帳戶' : '扣款帳戶'));
+          document.getElementById('tx-modal-body').innerHTML = `
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">類型</label>
+              <select id="f-type" class="field text-sm">
+                ${(['expense', 'income', 'transfer', 'advance'].includes(t.type) ? ['expense', 'income', 'transfer', 'advance'] : ['expense', 'income', 'transfer', 'advance', t.type]).map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">代墊付款方式</label>
+              <div class="grid grid-cols-4 gap-1">
+                ${allowedAdvMethods.map(m => `<button type="button" data-f-method="${m}" class="py-2 rounded-xl text-xs font-medium ${curM === m ? 'btn-accent' : 'card-alt'}">${METHOD_LABELS[m]}</button>`).join('')}
+              </div>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">${advAccLabel}</label>
+              <select id="f-src-acc" class="field text-sm">${advAccOpts}</select>
+            </div>
+            ${amountFieldWithCalcHtml(t.amount)}
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">對象／代墊項目</label>
+              <input type="text" id="f-title" class="field text-sm" value="${esc(t.title || '')}" placeholder="例如：小明 – 聚餐代墊" />
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">日期</label>
+              <button type="button" data-pick-date="txDate" class="field text-left text-sm num flex items-center justify-between gap-1"><span id="f-date-label">${esc(t.date || todayStr)}</span><i data-lucide="calendar" class="w-4 h-4 text-dim shrink-0"></i></button><input type="hidden" id="f-date" value="${esc(t.date || todayStr)}" />
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">備註（選填）</label>
+              <input type="text" id="f-note" class="field text-sm" value="${esc(t.note || '')}" placeholder="選填" />
+            </div>
+            <p class="text-[11px] text-dim leading-relaxed px-1">代墊款會正確扣除帳戶餘額或計入卡費，但不列入收入、支出與預算統計。對方還款時，可在總覽「待收回代墊」點選「已收回」。</p>
+          `;
+          if (window.lucide) {
+            const root = document.getElementById('tx-modal-body');
+            if (root && root.querySelector('[data-lucide]')) lucide.createIcons({ root });
+          }
+          return;
+        }
+
         // Layout strictly follows DATA-PLAN: 金額 first (full row), 名稱／品項 second (full row), 分類+子分類 side by side, 商家+日期 side by side, NO time field, NO tags field!
         document.getElementById('tx-modal-body').innerHTML = `
           <div>
             <label class="text-xs font-medium text-dim block mb-1">類型</label>
             <select id="f-type" class="field text-sm">
-              ${(['expense', 'income', 'transfer'].includes(t.type) ? ['expense', 'income', 'transfer'] : ['expense', 'income', 'transfer', t.type]).map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
+              ${(['expense', 'income', 'transfer', 'advance'].includes(t.type) ? ['expense', 'income', 'transfer', 'advance'] : ['expense', 'income', 'transfer', 'advance', t.type]).map(tp => `<option value="${tp}" ${t.type === tp ? 'selected' : ''}>${TYPE_LABELS[tp]}</option>`).join('')}
             </select>
           </div>
           <div>
@@ -3224,6 +3376,19 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
                 </div>` : ''}
             </div>` : ''}
 
+          ${(t._isNew && t.type === 'expense' && !isSplit) ? `
+            <div class="p-3 rounded-xl card-alt space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold">其中代墊金額（選填）</span>
+                <span class="text-[11px] text-dim">自動拆成自付＋代墊</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input type="number" id="f-split-adv-amt" inputmode="numeric" class="field text-sm num" value="${t._splitAdvAmt || ''}" placeholder="代墊金額" />
+                <input type="text" id="f-split-adv-title" class="field text-sm" value="${esc(t._splitAdvTitle || '')}" placeholder="對象／備註（選填）" />
+              </div>
+              <p id="f-split-adv-hint" class="text-[11px] text-dim num">${(Number(t._splitAdvAmt) || 0) > 0 ? ((Number(t._splitAdvAmt) || 0) <= (Number(t.amount) || 0) ? `將拆為：自付支出 ${fmt((Number(t.amount) || 0) - (Number(t._splitAdvAmt) || 0))} ／ 代墊待收 ${fmt(Number(t._splitAdvAmt) || 0)}` : `代墊金額不可超過總金額 ${fmt(t.amount || 0)}`) : ''}</p>
+            </div>` : ''}
+
           <div>
             <label class="text-xs font-medium text-dim block mb-1">備註</label>
             <input type="text" id="f-note" class="field text-sm" value="${esc(t.note || '')}" />
@@ -3248,6 +3413,8 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
         if (g('f-note')) t.note = g('f-note').value;
         if (g('f-fee')) t.fee = Number(g('f-fee').value) || 0;
         if (g('f-inst')) t.installment_months = Math.max(1, parseInt(g('f-inst').value, 10) || 1);
+        if (g('f-split-adv-amt')) t._splitAdvAmt = Number(g('f-split-adv-amt').value) || 0;
+        if (g('f-split-adv-title')) t._splitAdvTitle = g('f-split-adv-title').value;
         if (g('f-src-acc')) {
           const val = g('f-src-acc').value;
           t.cash_account_id = null; t.deposit_account_id = null; t.epay_account_id = null; t.card_id = null;
@@ -3638,11 +3805,42 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           const raw = document.getElementById('inp-bal-new')?.value;
           const val = Number(raw);
           if (raw === '' || !Number.isFinite(val)) { toast('請輸入有效金額'); return; }
+          const oldBal = Number(acc.balance) || 0;
+          const diff = val - oldBal;
           acc.balance = val;
+          if (diff !== 0) {
+            state.transactions.unshift({
+              id: nextId(state.transactions),
+              date: todayStr,
+              title: `調整餘額：${acc.name}`,
+              amount: diff,
+              fee: 0,
+              type: 'adjust',
+              method: group === 'cash' ? 'cash' : (group === 'epay' ? 'epay' : 'deposit'),
+              card_id: null,
+              cash_account_id: group === 'cash' ? acc.id : null,
+              epay_account_id: group === 'epay' ? acc.id : null,
+              deposit_account_id: (group === 'deposits' || group === 'dep') ? acc.id : null,
+              account_name: acc.name,
+              transfer_to_name: '',
+              category: '調整餘額',
+              subcategory: '',
+              merchant: '',
+              note: `調整前 ${fmt(oldBal)} → 調整後 ${fmt(val)}`,
+              tags: '',
+              status: 'confirmed',
+              source: 'adjust',
+              billing_status: '',
+              installment_months: 1,
+              installment_billed: [],
+              splits: [],
+              created_at: Date.now()
+            });
+          }
           ui.balanceCtx = null;
           document.getElementById('balance-modal').classList.add('hidden');
           saveState(); renderAll();
-          toast(`已調整「${acc.name}」餘額為 ${fmt(val)}（不計入收支）`);
+          toast(`已調整「${acc.name}」餘額為 ${fmt(val)}（已記錄但不計入收支）`);
           return;
         }
 
@@ -4222,14 +4420,75 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
             }
           }
           const isNew = ui.editingTx._isNew;
+          const splitAdvAmt = Math.round(Number(ui.editingTx._splitAdvAmt) || 0);
+          const splitAdvTitle = String(ui.editingTx._splitAdvTitle || '').trim();
+          if (isNew && ui.editingTx.type === 'expense' && splitAdvAmt > 0 && ui.editingTx.splits.length < 2) {
+            if (splitAdvAmt > ui.editingTx.amount) {
+              errEl.textContent = `代墊金額（${fmt(splitAdvAmt)}）不可超過總金額（${fmt(ui.editingTx.amount)}）`;
+              errEl.classList.remove('hidden'); return;
+            }
+          }
           delete ui.editingTx._isNew;
-          if (!ui.editingTx.title) ui.editingTx.title = ui.editingTx.category || '紀錄';
+          delete ui.editingTx._splitAdvAmt;
+          delete ui.editingTx._splitAdvTitle;
+          if (!ui.editingTx.title) ui.editingTx.title = ui.editingTx.type === 'advance' ? '代墊款' : (ui.editingTx.category || '紀錄');
           if (isNew) {
-            ui.editingTx.status = 'confirmed';
-            ui.editingTx.created_at = Date.now();
-            state.transactions.unshift(ui.editingTx);
-            applyTxEffects(ui.editingTx, 1);
-            toast('已新增紀錄');
+            if (ui.editingTx.type === 'expense' && splitAdvAmt > 0 && ui.editingTx.splits.length < 2) {
+              const totalAmt = Math.round(Number(ui.editingTx.amount) || 0);
+              const selfAmt = totalAmt - splitAdvAmt;
+              const nowTs = Date.now();
+              if (selfAmt <= 0) {
+                ui.editingTx.type = 'advance';
+                ui.editingTx.category = '未分類';
+                ui.editingTx.subcategory = '';
+                ui.editingTx.title = splitAdvTitle || ui.editingTx.title;
+                ui.editingTx.status = 'confirmed';
+                ui.editingTx.created_at = nowTs;
+                state.transactions.unshift(ui.editingTx);
+                applyTxEffects(ui.editingTx, 1);
+                toast('已新增代墊款（不計收支）');
+              } else {
+                const selfTx = clone(ui.editingTx);
+                selfTx.amount = selfAmt;
+                selfTx.status = 'confirmed';
+                selfTx.created_at = nowTs;
+                selfTx.note = [selfTx.note, `含代墊 ${fmt(splitAdvAmt)}（總額 ${fmt(totalAmt)}）`].filter(Boolean).join(' · ');
+                state.transactions.unshift(selfTx);
+                applyTxEffects(selfTx, 1);
+
+                const advTx = {
+                  id: nextId(state.transactions),
+                  date: selfTx.date,
+                  amount: splitAdvAmt,
+                  fee: 0,
+                  type: 'advance',
+                  method: selfTx.method,
+                  cash_account_id: selfTx.cash_account_id,
+                  deposit_account_id: selfTx.deposit_account_id,
+                  epay_account_id: selfTx.epay_account_id,
+                  card_id: selfTx.card_id,
+                  account_name: selfTx.account_name,
+                  category: '未分類',
+                  subcategory: '',
+                  title: splitAdvTitle || `${selfTx.title}（代墊）`,
+                  merchant: selfTx.merchant || '',
+                  note: `自「${selfTx.title}」拆出代墊`,
+                  installment_months: 1,
+                  splits: [],
+                  status: 'confirmed',
+                  created_at: nowTs + 1
+                };
+                state.transactions.unshift(advTx);
+                applyTxEffects(advTx, 1);
+                toast(`已拆帳：自付 ${fmt(selfAmt)} ＋ 代墊 ${fmt(splitAdvAmt)}`);
+              }
+            } else {
+              ui.editingTx.status = 'confirmed';
+              ui.editingTx.created_at = Date.now();
+              state.transactions.unshift(ui.editingTx);
+              applyTxEffects(ui.editingTx, 1);
+              toast(ui.editingTx.type === 'advance' ? '已新增代墊款（不計收支）' : '已新增紀錄');
+            }
           } else {
             const idx = state.transactions.findIndex(x => x.id === ui.editingTx.id);
             if (idx !== -1) {
@@ -4265,6 +4524,104 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
           document.getElementById('confirm-title').textContent = '刪除紀錄';
           document.getElementById('confirm-msg').textContent = '確定要刪除這筆紀錄嗎？相關帳戶餘額將同步調整，也可在設定中復原一次。';
           document.getElementById('confirm-modal').classList.remove('hidden');
+          return;
+        }
+
+        // Pending advances toggle & reimburse modal
+        if (t.closest('#btn-toggle-advances')) {
+          ui.advancesOpen = !ui.advancesOpen;
+          renderOverview();
+          return;
+        }
+        const openReimb = t.closest('[data-open-reimburse]');
+        if (openReimb) {
+          const advId = +openReimb.dataset.openReimburse;
+          const info = computeAdvanceStats().byId[advId];
+          if (!info || info.remaining <= 0) return;
+          ui.reimburseCtx = { advId, title: info.adv.title || '代墊款', orig: info.orig, repaid: info.repaid, remaining: info.remaining };
+          document.getElementById('reimb-form-error').classList.add('hidden');
+          const cashOpts = state.cashAccounts.map(a => `<option value="cash:${a.id}">現金：${esc(a.name)}</option>`).join('');
+          const depOpts = state.depositAccounts.map(a => `<option value="dep:${a.id}">帳戶：${esc(a.name)}${a.last4 ? ` (${a.last4})` : ''}</option>`).join('');
+          const epayOpts = state.epayAccounts.map(a => `<option value="epay:${a.id}">電支：${esc(a.name)}</option>`).join('');
+          document.getElementById('reimb-modal-body').innerHTML = `
+            <div class="card-alt p-3 rounded-xl space-y-1 text-xs">
+              <p class="font-semibold">${esc(info.adv.title || '代墊款')}</p>
+              <p class="text-dim num">原代墊 ${fmt(info.orig)}${info.repaid > 0 ? ` · 已收回 ${fmt(info.repaid)}` : ''} · 剩餘待收 <strong style="color:var(--accent)">${fmt(info.remaining)}</strong></p>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">收回入帳帳戶</label>
+              <select id="r-src" class="field text-sm">${cashOpts}${depOpts}${epayOpts}</select>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="text-xs font-medium text-dim block mb-1">收回金額（可部分還款）</label>
+                <input type="number" id="r-amount" inputmode="numeric" class="field text-base font-bold num" value="${info.remaining}" placeholder="${info.remaining}" />
+              </div>
+              <div>
+                <label class="text-xs font-medium text-dim block mb-1">日期</label>
+                <input type="date" id="r-date" class="field text-sm num" value="${todayStr}" />
+              </div>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-dim block mb-1">備註（選填）</label>
+              <input type="text" id="r-note" class="field text-sm" placeholder="例如：LINE Pay 轉回" />
+            </div>
+            <p class="text-[11px] text-dim leading-relaxed">會增加該帳戶餘額並沖銷待收回金額，但不列入收入統計。</p>
+          `;
+          document.getElementById('reimburse-modal').classList.remove('hidden');
+          if (window.lucide) {
+            const root = document.getElementById('reimburse-modal');
+            if (root && root.querySelector('[data-lucide]')) lucide.createIcons({ root });
+          }
+          return;
+        }
+        if (t.closest('#btn-close-reimb-modal') || t.closest('#btn-cancel-reimb-modal')) {
+          document.getElementById('reimburse-modal').classList.add('hidden');
+          ui.reimburseCtx = null;
+          return;
+        }
+        if (t.closest('#btn-save-reimb-modal') && ui.reimburseCtx) {
+          const src = document.getElementById('r-src').value;
+          const amt = Math.round(Number(document.getElementById('r-amount').value) || 0);
+          const date = document.getElementById('r-date').value || todayStr;
+          const note = (document.getElementById('r-note').value || '').trim();
+          const errEl = document.getElementById('reimb-form-error');
+          if (amt <= 0) { errEl.textContent = '請輸入大於 0 的金額'; errEl.classList.remove('hidden'); return; }
+          if (amt > ui.reimburseCtx.remaining) { errEl.textContent = `不可超過剩餘待收回金額（${fmt(ui.reimburseCtx.remaining)}）`; errEl.classList.remove('hidden'); return; }
+          const tx = {
+            id: nextId(state.transactions),
+            date,
+            amount: amt,
+            fee: 0,
+            type: 'reimburse',
+            method: src.startsWith('cash:') ? 'cash' : (src.startsWith('epay:') ? 'epay' : 'deposit'),
+            cash_account_id: src.startsWith('cash:') ? +src.slice(5) : null,
+            deposit_account_id: src.startsWith('dep:') ? +src.slice(4) : null,
+            epay_account_id: src.startsWith('epay:') ? +src.slice(5) : null,
+            card_id: null,
+            account_name: '',
+            category: '未分類',
+            subcategory: '',
+            title: `收回：${ui.reimburseCtx.title}`,
+            merchant: '',
+            note: note || (amt < ui.reimburseCtx.remaining ? `部分還款（剩餘 ${fmt(ui.reimburseCtx.remaining - amt)}）` : '已結清'),
+            linked_advance_id: ui.reimburseCtx.advId,
+            installment_months: 1,
+            splits: [],
+            status: 'confirmed',
+            created_at: Date.now()
+          };
+          if (tx.cash_account_id) tx.account_name = state.cashAccounts.find(a => a.id === tx.cash_account_id)?.name || '';
+          else if (tx.deposit_account_id) { const a = state.depositAccounts.find(x => x.id === tx.deposit_account_id); tx.account_name = a ? `${a.name}${a.last4 ? `（${a.last4}）` : ''}` : ''; }
+          else if (tx.epay_account_id) tx.account_name = state.epayAccounts.find(a => a.id === tx.epay_account_id)?.name || '';
+          state.transactions.unshift(tx);
+          applyTxEffects(tx, 1);
+          saveState();
+          document.getElementById('reimburse-modal').classList.add('hidden');
+          const wasFull = amt === ui.reimburseCtx.remaining;
+          ui.reimburseCtx = null;
+          renderAll();
+          toast(wasFull ? '已收回並結清代墊款' : `已收回 ${fmt(amt)}（部分還款）`);
           return;
         }
 
@@ -4536,6 +4893,11 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
               ui.editingTx.method = 'deposit';
               ui.editingTx.card_id = null;
             }
+          } else if (t.value === 'advance') {
+            ui.editingTx.splits = [];
+            ui.editingTx.installment_months = 1;
+            if (ui.editingTx.method === 'deposit') ui.editingTx.method = 'cash';
+            if (ui.editingTx._isNew || !ui.editingTx.category) ui.editingTx.category = '未分類';
           }
           renderTxModalBody();
         }
@@ -4616,6 +4978,18 @@ ${text ? '\n帳單文字內容：\n' + text.slice(0, 20000) : ''}`;
       document.addEventListener('input', (e) => {
         if (e.target && e.target.id === 'inp-bal-new') { updateBalDiffPreview(); return; }
         const t = e.target;
+        if (t.id === 'f-split-adv-amt' || t.id === 'f-amount') {
+          const hintEl = document.getElementById('f-split-adv-hint');
+          const advEl = document.getElementById('f-split-adv-amt');
+          const amtEl = document.getElementById('f-amount');
+          if (hintEl && advEl && amtEl) {
+            const total = Number(amtEl.value) || 0;
+            const adv = Number(advEl.value) || 0;
+            if (adv <= 0) hintEl.textContent = '';
+            else if (adv > total) hintEl.textContent = `代墊金額不可超過總金額 ${fmt(total)}`;
+            else hintEl.textContent = `將拆為：自付支出 ${fmt(total - adv)} ／ 代墊待收 ${fmt(adv)}`;
+          }
+        }
         if (t.id === 'm-search') { ui.txSearch = t.value; renderMonthly(); const el = document.getElementById('m-search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
         else if (t.dataset.spAmt !== undefined && ui.editingTx) { ui.editingTx.splits[+t.dataset.spAmt].amount = Number(t.value) || 0; }
       });
